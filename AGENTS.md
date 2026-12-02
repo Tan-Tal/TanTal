@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Stack is TanStack Start + Lovable Cloud, not the Next.js/Prisma stack in the original brief: the platform fixes the framework and backend.
+- Public showcase content (projects, problems, events, members) lives in src/lib/club-data.ts until the admin phase moves it into database tables.
+- Public forms insert directly with the anon client; tables grant anon INSERT only (no SELECT) so submissions stay private.
+- Dark theme is the default (dark values live in :root; html carries no .dark class); accent is the --primary lime.
