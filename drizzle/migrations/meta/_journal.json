@@ -15,6 +15,20 @@
       "when": 1796253375145,
       "tag": "0001_tighten_contact_messages_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796253876036,
+      "tag": "0002_phase1_schema_roles_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796253896209,
+      "tag": "0003_owner_admin_bootstrap",
+      "breakpoints": true
     }
   ]
 }
