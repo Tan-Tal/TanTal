@@ -1,8 +1,9 @@
 # Tantal Club roadmap
-- [x] Phase 2 (first pass): public site — home, about, projects, problem board, events, leaderboard, apply, contact
-- [x] Applications and contact messages saved to Lovable Cloud
-- [ ] Phase 1: member sign-in (email + Google), profiles, roles (MEMBER/TEAM_LEAD/CORE/ADMIN)
-- [ ] Phase 3: member dashboard, teams, project submissions, claiming problems, points/badges
-- [ ] Phase 4: admin panel — review applications, manage content, analytics, audit log, CSV export
-- [ ] Phase 5: security hardening (rate limits, CAPTCHA, resume uploads)
-- [ ] Blog/resources section
+
+- [x] Public website: home, about, projects, problem board, events, leaderboard, applications, and contact
+- [x] Save applications and contact messages to Supabase
+- [ ] Member sign-in (email and Google), profiles, and member roles
+- [ ] Member dashboard, teams, project submissions, problem claims, points, and badges
+- [ ] Admin tools for application review, content management, analytics, audit history, and CSV export
+- [ ] Improve form protections with rate limits, CAPTCHA, and secure resume uploads
+- [ ] Add a blog and resource library
