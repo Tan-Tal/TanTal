@@ -30,3 +30,29 @@ export const contactSchema = z.object({
     .min(1, "Message is required")
     .max(1000, "Keep it under 1000 characters"),
 });
+
+export const profileSchema = z.object({
+  display_name: z.string().trim().min(1, "Display name is required").max(100),
+  year_branch: z.string().trim().max(60, "Keep year/branch under 60 characters"),
+  bio: z.string().trim().max(1000, "Keep bio under 1000 characters"),
+  skills: z.array(z.string().trim().min(1).max(40)).max(20, "Keep up to 20 skills"),
+  github_url: optionalUrl,
+  portfolio_url: optionalUrl,
+  linkedin_url: optionalUrl,
+  show_name: z.boolean(),
+  show_photo: z.boolean(),
+  show_links: z.boolean(),
+});
+export type ProfileInput = z.infer<typeof profileSchema>;
+
+export const applicationReviewSchema = z.object({
+  status: z.enum(["pending", "accepted", "rejected"]),
+  score: z
+    .union([
+      z.number().int().min(0, "Score must be 0–100").max(100, "Score must be 0–100"),
+      z.null(),
+    ])
+    .optional(),
+  review_notes: z.string().trim().max(1000, "Keep notes under 1000 characters").optional(),
+});
+export type ApplicationReviewInput = z.infer<typeof applicationReviewSchema>;

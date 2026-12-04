@@ -51,11 +51,14 @@ function AuthPage() {
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <h1 className="text-3xl font-bold">You're signed in</h1>
         <p className="mt-3 font-mono text-sm text-muted-foreground">{user.email}</p>
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button asChild>
+            <Link to="/dashboard">Open Dashboard</Link>
+          </Button>
+          <Button asChild variant="outline">
             <Link to="/">Go home</Link>
           </Button>
-          <Button variant="outline" onClick={signOut} disabled={busy}>
+          <Button variant="ghost" onClick={signOut} disabled={busy}>
             Sign out
           </Button>
         </div>
@@ -78,7 +81,7 @@ function AuthPage() {
       );
       return;
     }
-    navigate({ to: "/" });
+    navigate({ to: "/dashboard" });
   }
 
   async function signUp(e: React.FormEvent) {

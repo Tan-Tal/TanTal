@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { LogIn, LogOut, Menu, User, X } from "lucide-react";
+import { LayoutDashboard, LogIn, LogOut, Menu, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuthUser } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { useMyNotifications } from "@/lib/dashboard";
 
 export { SiteFooter } from "@/components/site/SiteFooter";
 
@@ -33,6 +34,8 @@ export function Logo() {
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const { user, ready } = useAuthUser();
+  const { data: notifications } = useMyNotifications(user?.id);
+  const unreadCount = notifications?.filter((n) => !n.read_at).length ?? 0;
 
   async function signOut() {
     const { error } = await supabase.auth.signOut();
@@ -61,13 +64,20 @@ export function SiteHeader() {
           ))}
           {ready && user ? (
             <div className="flex items-center gap-2">
-              <span
-                className="inline-flex max-w-[140px] items-center gap-1.5 truncate rounded-sm border border-border px-2.5 py-1 font-mono text-xs text-muted-foreground"
-                title={user.email ?? "Signed in"}
+              <Link
+                to="/dashboard"
+                className="inline-flex max-w-[170px] items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 py-1 font-mono text-xs text-foreground transition-colors hover:border-primary hover:text-primary"
+                activeProps={{ className: "border-primary text-primary" }}
+                title="Open Dashboard"
               >
-                <User className="h-3.5 w-3.5 shrink-0 text-primary" />
-                <span className="truncate">{user.email?.split("@")[0] ?? "Member"}</span>
-              </span>
+                <LayoutDashboard className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="truncate">{user.email?.split("@")[0] ?? "Dashboard"}</span>
+                {unreadCount > 0 && (
+                  <span className="ml-0.5 rounded-full bg-primary px-1.5 py-0.2 text-[10px] font-bold text-primary-foreground">
+                    {unreadCount}
+                  </span>
+                )}
+              </Link>
               <Button
                 type="button"
                 variant="ghost"
@@ -111,14 +121,29 @@ export function SiteHeader() {
             </Link>
           ))}
           {ready && user ? (
-            <button
-              type="button"
-              onClick={signOut}
-              className="flex items-center gap-2 text-left font-mono text-sm text-muted-foreground hover:text-foreground"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign out ({user.email?.split("@")[0] ?? "Member"})
-            </button>
+            <>
+              <Link
+                to="/dashboard"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 font-mono text-sm text-primary"
+              >
+                <LayoutDashboard className="h-4 w-4" />
+                Dashboard
+                {unreadCount > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
+                    {unreadCount}
+                  </span>
+                )}
+              </Link>
+              <button
+                type="button"
+                onClick={signOut}
+                className="flex items-center gap-2 text-left font-mono text-sm text-muted-foreground hover:text-foreground"
+              >
+                <LogOut className="h-4 w-4" />
+                Sign out ({user.email?.split("@")[0] ?? "Member"})
+              </button>
+            </>
           ) : (
             <Link
               to="/auth"

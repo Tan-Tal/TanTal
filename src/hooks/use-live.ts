@@ -6,10 +6,16 @@ type LiveTable =
   "member_directory" | "projects" | "problems" | "events" | "posts" | "comments" | "notifications";
 
 /** Fetches data in the browser and refetches when any listed table changes in Supabase. */
-export function useLiveQuery<T>(key: QueryKey, tables: LiveTable[], fetcher: () => Promise<T>) {
+export function useLiveQuery<T>(
+  key: QueryKey,
+  tables: LiveTable[],
+  fetcher: () => Promise<T>,
+  enabled = true,
+) {
   const qc = useQueryClient();
   const keyStr = JSON.stringify(key);
   useEffect(() => {
+    if (!enabled) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const channel = supabase.channel(`live-${keyStr}-${Math.random().toString(36).slice(2)}`);
     for (const table of tables) {
@@ -24,8 +30,8 @@ export function useLiveQuery<T>(key: QueryKey, tables: LiveTable[], fetcher: () 
       supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [qc, keyStr, tables.join(",")]);
-  return useQuery({ queryKey: key, queryFn: fetcher });
+  }, [qc, keyStr, tables.join(","), enabled]);
+  return useQuery({ queryKey: key, queryFn: fetcher, enabled });
 }
 
 export async function must<T>(
