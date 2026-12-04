@@ -47,7 +47,8 @@ function Team() {
               <div className="min-w-0">
                 <p className="truncate font-semibold">{m.name}</p>
                 <p className="truncate font-mono text-xs text-muted-foreground">
-                  {m.role} · {m.skills.join(", ")}
+                  {m.role}
+                  {m.skills.length > 0 ? ` · ${m.skills.join(", ")}` : ""}
                 </p>
               </div>
               <span className="font-mono text-sm text-primary">{m.points} pts</span>

@@ -103,13 +103,14 @@ function Apply() {
   const field = (
     k: Field,
     label: string,
-    opts: { area?: boolean; placeholder?: string; type?: string } = {},
+    opts: { area?: boolean; placeholder?: string; type?: string; autoComplete?: string } = {},
   ) => (
     <div className="space-y-2">
       <Label htmlFor={k}>{label}</Label>
       {opts.area ? (
         <Textarea
           id={k}
+          name={k}
           rows={k === "challenge_answer" ? 10 : 6}
           value={form[k]}
           onChange={set(k)}
@@ -119,7 +120,9 @@ function Apply() {
       ) : (
         <Input
           id={k}
+          name={k}
           type={opts.type ?? "text"}
+          autoComplete={opts.autoComplete}
           value={form[k]}
           onChange={set(k)}
           placeholder={opts.placeholder}
@@ -161,18 +164,28 @@ function Apply() {
             <div className="space-y-5 rounded-md border border-border bg-card p-6">
               {step === 0 && (
                 <>
-                  {field("full_name", "Full name")}
-                  {field("email", "Email", { type: "email" })}
-                  {field("year_of_study", "Year and branch", { placeholder: "2nd year, CSE" })}
+                  {field("full_name", "Full name", { autoComplete: "name" })}
+                  {field("email", "Email", { type: "email", autoComplete: "email" })}
+                  {field("year_of_study", "Year and branch", {
+                    placeholder: "2nd year, CSE",
+                    autoComplete: "off",
+                  })}
                 </>
               )}
               {step === 1 && (
                 <>
-                  {field("skills", "Skills", { placeholder: "React, Python, PCB design…" })}
+                  {field("skills", "Skills", {
+                    placeholder: "React, Python, PCB design…",
+                    autoComplete: "off",
+                  })}
                   {field("github_url", "GitHub (optional)", {
                     placeholder: "https://github.com/you",
+                    autoComplete: "url",
                   })}
-                  {field("portfolio_url", "Portfolio (optional)", { placeholder: "https://…" })}
+                  {field("portfolio_url", "Portfolio (optional)", {
+                    placeholder: "https://…",
+                    autoComplete: "url",
+                  })}
                 </>
               )}
               {step === 2 && field("why_join", "Why do you want to join Tantal?", { area: true })}

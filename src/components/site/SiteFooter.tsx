@@ -216,7 +216,10 @@ export function SiteFooter() {
             <form onSubmit={onSubscribe} className="mt-4 space-y-2.5" noValidate>
               <div className="grid grid-cols-2 gap-2.5">
                 <input
+                  id="footer-first-name"
+                  name="firstName"
                   type="text"
+                  autoComplete="given-name"
                   aria-label="First name"
                   placeholder="First name"
                   value={firstName}
@@ -224,7 +227,10 @@ export function SiteFooter() {
                   className="h-10 w-full rounded-md bg-white px-3 text-sm text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-primary"
                 />
                 <input
+                  id="footer-last-name"
+                  name="lastName"
                   type="text"
+                  autoComplete="family-name"
                   aria-label="Last name"
                   placeholder="Last name"
                   value={lastName}
@@ -235,7 +241,10 @@ export function SiteFooter() {
 
               <div className="flex overflow-hidden rounded-md focus-within:ring-2 focus-within:ring-primary">
                 <input
+                  id="footer-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
                   aria-label="Email address"
                   placeholder="you@example.com"
                   value={email}
@@ -252,8 +261,13 @@ export function SiteFooter() {
                 </button>
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-xs text-muted-foreground">
+              <label
+                htmlFor="footer-agreed"
+                className="flex cursor-pointer items-center gap-2 pt-0.5 text-xs text-muted-foreground"
+              >
                 <input
+                  id="footer-agreed"
+                  name="agreed"
                   type="checkbox"
                   checked={agreed}
                   onChange={(e) => setAgreed(e.target.checked)}
