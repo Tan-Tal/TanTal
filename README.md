@@ -2,7 +2,7 @@
 
 **Build. Compete. Dominate.**
 
-Tantal Club is a student technology club where members build practical projects, tackle open problems, learn together, and form teams for events and hackathons. This repository contains the club's public website and its Supabase-backed forms and data services.
+Tantal Club is a student technology club where members build practical projects, tackle open problems, learn together, and form teams for events and hackathons. This repository contains the club's public website and its Supabase-backed forms and data services — feel free to start working on it!
 
 ## Features
 
