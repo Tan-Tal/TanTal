@@ -1,100 +1,62 @@
-# Tantal Club
+<div align="center">
+
+# ⚡ Tantal Club
 
 **Build. Compete. Dominate.**
 
-Tantal Club is a student technology club where members build practical projects, tackle open problems, learn together, and form teams for events and hackathons. This repository contains the club's public website and its Supabase-backed forms and data services — feel free to start working on it!
+*The official hub for Tantal Club — where student builders ship real projects, solve open challenges, and train for hackathons.*
 
-## Features
+![TanStack Start](https://img.shields.io/badge/TanStack_Start-000000?style=flat-square&logo=react&logoColor=white)
+![React 19](https://img.shields.io/badge/React_19-149ECA?style=flat-square&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
 
-- Club introduction, member application, and contact forms
-- Project showcase with individual project pages
-- Community problem board
-- Events and hackathon information
-- Team and leaderboard pages
-- Google sign-in through Supabase Auth
-- Live updates for supported Supabase tables
-- Responsive dark interface
+</div>
 
-## Technology
+---
 
-- **Application:** React 19, TypeScript, TanStack Start, TanStack Router
-- **Build and styling:** Vite, Tailwind CSS 4
-- **Data and authentication:** Supabase (PostgreSQL, Auth, Realtime)
-- **Database tooling:** Drizzle ORM and Drizzle Kit
-- **UI:** Radix UI, Lucide, and shared components in `src/components/ui`
-- **Quality:** ESLint, Prettier, Vitest, Testing Library
+## ✨ What's Inside
 
-## Repository structure
+- **Project Showcase** — Browse active club builds across Web, AI/ML, Hardware, and Security (`/projects`)
+- **Problem Board** — Open engineering challenges with difficulty tiers and points (`/problems`)
+- **Events & Leaderboard** — Upcoming workshops, hackathons, and member rankings (`/events`, `/team`)
+- **Applications & Auth** — Multi-step club recruitment form, contact form, and Supabase Google/Email sign-in (`/apply`, `/auth`)
+- **Real-Time Sync** — Live updates via Supabase Realtime with automatic fallback to `src/lib/club-data.ts`
 
-```text
-drizzle/                     Database schema and migrations
-public/                      Static assets
-src/
-  components/                Site and reusable UI components
-  hooks/                     Shared React hooks
-  integrations/supabase/     Supabase clients and authentication helpers
-  lib/                       Club content and application utilities
-  routes/                    File-based pages and root application shell
-  test/                      Test setup and routing tests
-supabase/                    Supabase project configuration
-```
+---
 
-## Local development
-
-### Requirements
-
-- [Bun](https://bun.sh/) (the repository's package manager)
-- Node.js compatible with the versions required by the dependencies
-- A Supabase project for database-backed forms, authentication, and realtime features
-
-### Setup
-
-1. Install dependencies:
-
-   ```sh
-   bun install
-   ```
-
-2. Copy `.env.example` to `.env` and set values for your Supabase project. Never commit `.env` or paste real keys into documentation.
-
-   | Variable | Purpose |
-   | --- | --- |
-   | `VITE_SUPABASE_URL` | Supabase project URL exposed to the browser |
-   | `VITE_SUPABASE_PUBLISHABLE_KEY` | Public/publishable key exposed to the browser |
-   | `SUPABASE_URL` | Supabase project URL used by server-side clients |
-   | `SUPABASE_PUBLISHABLE_KEY` | Public/publishable key used by server-side clients and auth middleware |
-   | `SUPABASE_SERVICE_ROLE_KEY` | Private server-only key for trusted administrative operations |
-   | `DATABASE_URL` | PostgreSQL connection string used by Drizzle Kit |
-
-   The example also includes optional server-only secrets for scheduled-request authentication and secret rotation. Keep service-role and scheduled-request secrets server-side. Configure Google as an enabled provider in Supabase Auth and allow your local application URL as a redirect URL.
-
-3. Start the development server:
-
-   ```sh
-   bun run dev
-   ```
-
-4. Open the local URL printed by Vite.
-
-### Project commands
+## 🚀 Quick Start
 
 ```sh
-bun run build       # Create a production build
-bun run preview     # Preview the production build
-bun run lint        # Run ESLint
-bun run test        # Run the test suite
-bun run format      # Format source files with Prettier
+# 1. Install dependencies
+bun install
+
+# 2. Configure environment variables
+cp .env.example .env
+
+# 3. Run the dev server
+bun run dev
 ```
 
-## Contributing
+<details>
+<summary>Available scripts</summary>
 
-1. Create a focused branch for your change.
-2. Keep changes scoped to the feature or fix, and add or update tests when behavior changes.
-3. Run the relevant tests and `bun run lint`; run `bun run build` for application or configuration changes.
-4. Open a pull request describing the change, validation performed, and any required environment or database setup.
+| Command | Action |
+| --- | --- |
+| `bun run dev` | Start local development server |
+| `bun run build` | Build production bundle (Nitro + Vercel ready) |
+| `bun run preview` | Preview production build locally |
+| `bun run lint` | Run ESLint |
+| `bun run test` | Run Vitest test suite |
 
-Public showcase content is maintained in `src/lib/club-data.ts`. Public forms submit through the anonymous Supabase client; keep their privacy and database access policies intact. Coordinate database schema changes with the project maintainers and include reviewed migrations where appropriate.
+</details>
 
-## License
+---
 
-This project is distributed under **[choose a license]**. Until a license is selected and added to the repository, all rights are reserved by the copyright holder.
+## 🤝 Contributing
+
+1. Fork or create a feature branch from `main`
+2. Keep showcase data in `src/lib/club-data.ts` and validate with `bun run test` & `bun run build`
+3. Open a pull request — feel free to jump in and build!
