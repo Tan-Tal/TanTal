@@ -13,12 +13,15 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as ApplyRouteImport } from './routes/apply'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as CareerRouteImport } from './routes/career'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as EventsRouteImport } from './routes/events'
 import { Route as ProblemsRouteImport } from './routes/problems'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as TeamRouteImport } from './routes/team'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
+import { Route as PortfolioIdRouteImport } from './routes/portfolio.$id'
 import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
 import { Route as ProjectsSlugRouteImport } from './routes/projects.$slug'
 
@@ -40,6 +43,11 @@ const ApplyRoute = ApplyRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CareerRoute = CareerRouteImport.update({
+  id: '/career',
+  path: '/career',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContactRoute = ContactRouteImport.update({
@@ -72,6 +80,16 @@ const TeamRoute = TeamRouteImport.update({
   path: '/team',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UnsubscribeRoute = UnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortfolioIdRoute = PortfolioIdRouteImport.update({
+  id: '/portfolio/$id',
+  path: '/portfolio/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -88,12 +106,15 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRoute
+  '/career': typeof CareerRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/events': typeof EventsRoute
   '/problems': typeof ProblemsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/team': typeof TeamRoute
+  '/unsubscribe': typeof UnsubscribeRoute
+  '/portfolio/$id': typeof PortfolioIdRoute
   '/projects/$slug': typeof ProjectsSlugRoute
   '/projects/': typeof ProjectsIndexRoute
 }
@@ -102,12 +123,15 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRoute
+  '/career': typeof CareerRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/events': typeof EventsRoute
   '/problems': typeof ProblemsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/team': typeof TeamRoute
+  '/unsubscribe': typeof UnsubscribeRoute
+  '/portfolio/$id': typeof PortfolioIdRoute
   '/projects/$slug': typeof ProjectsSlugRoute
   '/projects': typeof ProjectsIndexRoute
 }
@@ -117,12 +141,15 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/apply': typeof ApplyRoute
   '/auth': typeof AuthRoute
+  '/career': typeof CareerRoute
   '/contact': typeof ContactRoute
   '/dashboard': typeof DashboardRoute
   '/events': typeof EventsRoute
   '/problems': typeof ProblemsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/team': typeof TeamRoute
+  '/unsubscribe': typeof UnsubscribeRoute
+  '/portfolio/$id': typeof PortfolioIdRoute
   '/projects/$slug': typeof ProjectsSlugRoute
   '/projects/': typeof ProjectsIndexRoute
 }
@@ -133,12 +160,15 @@ export interface FileRouteTypes {
     | '/about'
     | '/apply'
     | '/auth'
+    | '/career'
     | '/contact'
     | '/dashboard'
     | '/events'
     | '/problems'
     | '/reset-password'
     | '/team'
+    | '/unsubscribe'
+    | '/portfolio/$id'
     | '/projects/$slug'
     | '/projects/'
   fileRoutesByTo: FileRoutesByTo
@@ -147,12 +177,15 @@ export interface FileRouteTypes {
     | '/about'
     | '/apply'
     | '/auth'
+    | '/career'
     | '/contact'
     | '/dashboard'
     | '/events'
     | '/problems'
     | '/reset-password'
     | '/team'
+    | '/unsubscribe'
+    | '/portfolio/$id'
     | '/projects/$slug'
     | '/projects'
   id:
@@ -161,12 +194,15 @@ export interface FileRouteTypes {
     | '/about'
     | '/apply'
     | '/auth'
+    | '/career'
     | '/contact'
     | '/dashboard'
     | '/events'
     | '/problems'
     | '/reset-password'
     | '/team'
+    | '/unsubscribe'
+    | '/portfolio/$id'
     | '/projects/$slug'
     | '/projects/'
   fileRoutesById: FileRoutesById
@@ -176,12 +212,15 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   ApplyRoute: typeof ApplyRoute
   AuthRoute: typeof AuthRoute
+  CareerRoute: typeof CareerRoute
   ContactRoute: typeof ContactRoute
   DashboardRoute: typeof DashboardRoute
   EventsRoute: typeof EventsRoute
   ProblemsRoute: typeof ProblemsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   TeamRoute: typeof TeamRoute
+  UnsubscribeRoute: typeof UnsubscribeRoute
+  PortfolioIdRoute: typeof PortfolioIdRoute
   ProjectsSlugRoute: typeof ProjectsSlugRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
@@ -214,6 +253,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/career': {
+      id: '/career'
+      path: '/career'
+      fullPath: '/career'
+      preLoaderRoute: typeof CareerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/contact': {
@@ -258,6 +304,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TeamRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/unsubscribe': {
+      id: '/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof UnsubscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portfolio/$id': {
+      id: '/portfolio/$id'
+      path: '/portfolio/$id'
+      fullPath: '/portfolio/$id'
+      preLoaderRoute: typeof PortfolioIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/projects/': {
       id: '/projects/'
       path: '/projects'
@@ -280,12 +340,15 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   ApplyRoute: ApplyRoute,
   AuthRoute: AuthRoute,
+  CareerRoute: CareerRoute,
   ContactRoute: ContactRoute,
   DashboardRoute: DashboardRoute,
   EventsRoute: EventsRoute,
   ProblemsRoute: ProblemsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   TeamRoute: TeamRoute,
+  UnsubscribeRoute: UnsubscribeRoute,
+  PortfolioIdRoute: PortfolioIdRoute,
   ProjectsSlugRoute: ProjectsSlugRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }

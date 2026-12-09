@@ -1,9 +1,9 @@
 # Tantal Club roadmap
 
-- [x] Public website: home, about, projects, problem board, events, leaderboard, applications, and contact
-- [x] Save applications and contact messages to Supabase
-- [ ] Member sign-in (email and Google), profiles, and member roles
-- [ ] Member dashboard, teams, project submissions, problem claims, points, and badges
-- [ ] Admin tools for application review, content management, analytics, audit history, and CSV export
-- [ ] Improve form protections with rate limits, CAPTCHA, and secure resume uploads
-- [ ] Add a blog and resource library
+- [x] Public website: home, about, projects, problem board, events, leaderboard, career hub, portfolios, applications, and contact
+- [x] Normalized PostgreSQL schema, RBAC (admin, core, domain_lead, team_lead, mentor, member, applicant, alumni), and RLS policies
+- [x] Member authentication (email/password, Google OAuth, password reset, claim unlinked applications)
+- [x] Member dashboard, portfolio & skill evidence matrix, learning pathways, mentorship, discussions, notifications, points ledger
+- [x] Project workspaces (milestones, tasks, docs, join requests), Problem Board atomic claims & reviews, Events RSVP/waitlist/check-in/.ics
+- [x] Admin Console: rubric ATS + interviews, member lifecycle & CSV export, CMS settings, analytics charts, audit logs
+- [ ] Configure optional Resend transactional email credentials (`RESEND_API_KEY`) & private Supabase Storage buckets for resume/avatar uploads

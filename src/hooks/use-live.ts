@@ -2,8 +2,25 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-type LiveTable =
-  "member_directory" | "projects" | "problems" | "events" | "posts" | "comments" | "notifications";
+export type LiveTable =
+  | "member_directory"
+  | "projects"
+  | "problems"
+  | "problem_claims"
+  | "submissions"
+  | "events"
+  | "event_registrations"
+  | "tasks"
+  | "milestones"
+  | "announcements"
+  | "discussions"
+  | "discussion_comments"
+  | "posts"
+  | "comments"
+  | "notifications"
+  | "opportunities"
+  | "points_ledger"
+  | "platform_settings";
 
 /** Fetches data in the browser and refetches when any listed table changes in Supabase. */
 export function useLiveQuery<T>(

@@ -14,6 +14,7 @@ const nav = [
   { to: "/projects", label: "Projects" },
   { to: "/problems", label: "Problem Board" },
   { to: "/events", label: "Events" },
+  { to: "/career", label: "Career" },
   { to: "/team", label: "Leaderboard" },
   { to: "/contact", label: "Contact" },
 ] as const;
@@ -40,7 +41,7 @@ export function SiteHeader() {
   async function signOut() {
     const { error } = await supabase.auth.signOut();
     if (error) {
-      toast.error("Could not sign out right now.");
+      toast.error(error.message || "Could not sign out right now.");
       return;
     }
     toast.success("Signed out.");
@@ -51,7 +52,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         <Logo />
-        <nav className="hidden items-center gap-5 lg:flex" aria-label="Main">
+        <nav className="hidden items-center gap-4 lg:flex" aria-label="Main">
           {nav.map((n) => (
             <Link
               key={n.to}

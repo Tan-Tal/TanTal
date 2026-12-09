@@ -2,17 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Mail } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { Logo } from "@/components/site/SiteHeader";
 import { supabase } from "@/integrations/supabase/client";
-import { contactEmail, projects, socialLinks, type SocialLink } from "@/lib/club-data";
-
-const newsletterSchema = z.object({
-  firstName: z.string().trim().min(1, "Enter your first name").max(50),
-  lastName: z.string().trim().max(50),
-  email: z.string().trim().email("Enter a valid email").max(255),
-  agreed: z.boolean().refine((v) => v, "Please agree to receive future Tantal Club updates."),
-});
+import { contactEmail as fallbackEmail, socialLinks, type SocialLink } from "@/lib/club-data";
+import { newsletterSchema } from "@/lib/forms";
+import { useLiveProjects, usePlatformSettings } from "@/lib/live-club-data";
+import { subscribeNewsletterServer } from "@/server/platform.functions";
 
 const socialStyles: Record<SocialLink["id"], string> = {
   instagram: "bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] text-white",
@@ -80,6 +75,15 @@ export function SiteFooter() {
   const [sending, setSending] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
 
+  const liveProjects = useLiveProjects();
+  const { data: settings } = usePlatformSettings();
+  const contactEmail = settings?.contact.email || fallbackEmail;
+  const links = socialLinks.map((item) =>
+    item.id === "discord" && settings?.contact.discord_invite
+      ? { ...item, href: settings.contact.discord_invite }
+      : item,
+  );
+
   async function onSubscribe(e: React.FormEvent) {
     e.preventDefault();
     if (website) return;
@@ -91,18 +95,22 @@ export function SiteFooter() {
 
     const fullName = [parsed.data.firstName, parsed.data.lastName].filter(Boolean).join(" ");
     setSending(true);
-    const { error } = await supabase.from("contact_messages").insert({
-      name: fullName,
-      email: parsed.data.email,
-      message: "Club updates signup from website footer",
-    });
-    setSending(false);
-
-    if (error) {
-      toast.error("Could not record your signup right now. Please try again.");
-      return;
+    try {
+      await subscribeNewsletterServer({ data: { ...parsed.data, website } });
+    } catch {
+      // Fallback to direct anon Supabase insert if server RPC is not yet migrated in DB
+      const { error } = await supabase.from("contact_messages").insert({
+        name: fullName,
+        email: parsed.data.email,
+        message: "Club updates signup from website footer",
+      });
+      if (error) {
+        setSending(false);
+        toast.error("Could not record your signup right now. Please try again.");
+        return;
+      }
     }
-
+    setSending(false);
     setSubscribed(true);
     setFirstName("");
     setLastName("");
@@ -112,25 +120,23 @@ export function SiteFooter() {
   }
 
   return (
-    <footer className="border-t border-border bg-card/50">
+    <footer className="border-t border-border bg-card/50 print:hidden">
       <div className="mx-auto max-w-6xl px-4 py-14">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-[1.2fr_0.9fr_0.9fr_1.4fr]">
-          {/* Brand column */}
           <div>
             <Logo />
             <p className="mt-5 font-mono text-xs font-bold uppercase tracking-widest text-primary">
               Build. Compete. Dominate.
             </p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              Your projects, open problems, and hackathon squads — thoughtfully brought together in
-              one student tech club.
+              Your projects, open problems, mentorship pathways, and hackathon squads — built in one
+              student-led ecosystem.
             </p>
             <p className="mt-5 text-xs italic text-muted-foreground/80">
               Made for builders who ship.
             </p>
           </div>
 
-          {/* Navigation column */}
           <div className="space-y-8">
             <div>
               <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
@@ -155,6 +161,11 @@ export function SiteFooter() {
                 <li>
                   <Link to="/events" className="transition-colors hover:text-foreground">
                     Events &amp; Hackathons
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/career" className="transition-colors hover:text-foreground">
+                    Career &amp; Pathways
                   </Link>
                 </li>
                 <li>
@@ -184,13 +195,12 @@ export function SiteFooter() {
             </div>
           </div>
 
-          {/* Projects / tracks column */}
           <div>
             <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
               Projects
             </h2>
             <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
-              {projects.slice(0, 6).map((project) => (
+              {liveProjects.slice(0, 6).map((project) => (
                 <li key={project.slug}>
                   <Link
                     to="/projects/$slug"
@@ -204,7 +214,6 @@ export function SiteFooter() {
             </ul>
           </div>
 
-          {/* Newsletter, Contact & Follow Us column */}
           <div>
             <h2 className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
               Stay Updated
@@ -289,8 +298,8 @@ export function SiteFooter() {
 
               <p className="text-xs text-muted-foreground/80">
                 {subscribed
-                  ? "Thanks! Your signup has been recorded."
-                  : "Sign ups are recorded, but email delivery is not enabled yet."}
+                  ? "Thanks! Your subscription has been saved."
+                  : "Recorded with consent. Emails trigger when a mail provider key is configured."}
               </p>
             </form>
 
@@ -312,7 +321,7 @@ export function SiteFooter() {
                 Follow Us
               </h2>
               <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                {socialLinks.map((item) => (
+                {links.map((item) => (
                   <a
                     key={item.id}
                     href={item.href || undefined}
@@ -334,7 +343,6 @@ export function SiteFooter() {
         </div>
       </div>
 
-      {/* Bottom copyright bar */}
       <div className="border-t border-border">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
           <p>© {new Date().getFullYear()} Tantal Club. All rights reserved.</p>

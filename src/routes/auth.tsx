@@ -2,14 +2,15 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { GoogleButton } from "@/components/site/GoogleButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { GoogleButton } from "@/components/site/GoogleButton";
 import { useAuthUser } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { signUpSchema } from "@/lib/forms";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -25,12 +26,6 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
-const signUpSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(100),
-  email: z.string().trim().email("Enter a valid email").max(255),
-  password: z.string().min(8, "Use at least 8 characters").max(72),
-});
-
 function AuthPage() {
   const navigate = useNavigate();
   const { user, ready } = useAuthUser();
@@ -41,18 +36,22 @@ function AuthPage() {
 
   async function signOut() {
     setBusy(true);
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
     setBusy(false);
+    if (error) {
+      toast.error(error.message || "Could not sign out right now.");
+      return;
+    }
     toast.success("Signed out.");
   }
 
-  if (ready && user)
+  if (ready && user) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
-        <h1 className="text-3xl font-bold">You're signed in</h1>
+        <h1 className="text-3xl font-bold">You&apos;re signed in</h1>
         <p className="mt-3 font-mono text-sm text-muted-foreground">{user.email}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Button asChild>
+          <Button asChild className="glow">
             <Link to="/dashboard">Open Dashboard</Link>
           </Button>
           <Button asChild variant="outline">
@@ -64,6 +63,7 @@ function AuthPage() {
         </div>
       </div>
     );
+  }
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
@@ -75,7 +75,7 @@ function AuthPage() {
     setBusy(false);
     if (error) {
       toast.error(
-        error.message.includes("confirm")
+        error.message.toLowerCase().includes("confirm")
           ? "Confirm your email first — check your inbox."
           : "Wrong email or password.",
       );
@@ -96,7 +96,7 @@ function AuthPage() {
       email: r.data.email,
       password: r.data.password,
       options: {
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: `${window.location.origin}/dashboard`,
         data: { display_name: r.data.name, ...privacy },
       },
     });
@@ -114,16 +114,22 @@ function AuthPage() {
       toast.error("Type your email above first.");
       return;
     }
-    await supabase.auth.resetPasswordForEmail(email, {
+    setBusy(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${window.location.origin}/reset-password`,
     });
+    setBusy(false);
+    if (error) {
+      toast.error(error.message || "Could not send password reset email.");
+      return;
+    }
     toast.success("If that account exists, a reset link is on its way.");
   }
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value });
 
-  if (sent)
+  if (sent) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <h1 className="text-3xl font-bold">Check your email</h1>
@@ -132,6 +138,7 @@ function AuthPage() {
         </p>
       </div>
     );
+  }
 
   return (
     <div className="grid-bg min-h-[80vh] px-4 py-16">
@@ -139,6 +146,9 @@ function AuthPage() {
         <h1 className="text-2xl font-bold">
           Tantal<span className="text-primary">_</span>access
         </h1>
+        <p className="mt-1 font-mono text-xs text-muted-foreground">
+          Sign in to access your Dashboard, teams, learning paths, and applications.
+        </p>
         <div className="mt-6">
           <GoogleButton />
         </div>
@@ -154,6 +164,7 @@ function AuthPage() {
                 <Label htmlFor="si-email">Email</Label>
                 <Input
                   id="si-email"
+                  name="email"
                   type="email"
                   autoComplete="email"
                   value={form.email}
@@ -164,6 +175,7 @@ function AuthPage() {
                 <Label htmlFor="si-pass">Password</Label>
                 <Input
                   id="si-pass"
+                  name="password"
                   type="password"
                   autoComplete="current-password"
                   value={form.password}
@@ -175,6 +187,7 @@ function AuthPage() {
               </Button>
               <button
                 type="button"
+                disabled={busy}
                 onClick={forgot}
                 className="w-full text-center font-mono text-xs text-muted-foreground hover:text-primary"
               >
@@ -186,12 +199,19 @@ function AuthPage() {
             <form onSubmit={signUp} className="space-y-4 pt-4">
               <div className="space-y-2">
                 <Label htmlFor="su-name">Name</Label>
-                <Input id="su-name" autoComplete="name" value={form.name} onChange={set("name")} />
+                <Input
+                  id="su-name"
+                  name="name"
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={set("name")}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="su-email">Email</Label>
                 <Input
                   id="su-email"
+                  name="email"
                   type="email"
                   autoComplete="email"
                   value={form.email}
@@ -202,6 +222,7 @@ function AuthPage() {
                 <Label htmlFor="su-pass">Password</Label>
                 <Input
                   id="su-pass"
+                  name="password"
                   type="password"
                   autoComplete="new-password"
                   value={form.password}
@@ -210,7 +231,7 @@ function AuthPage() {
               </div>
               <fieldset className="space-y-3 rounded-md border border-border p-4">
                 <legend className="px-1 font-mono text-xs text-primary">
-                  public profile, once you're a member
+                  public profile, once you&apos;re a member
                 </legend>
                 {(
                   [

@@ -1,14 +1,39 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { highestRole } from "@/hooks/use-auth";
 import { useLiveQuery } from "@/hooks/use-live";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import type { ApplicationReviewInput, ProfileInput } from "@/lib/forms";
+import { dbFrom, dbQuery, dbRpc } from "@/lib/db";
+import type { ProfileInput } from "@/lib/forms";
+import type {
+  AnnouncementRow,
+  ApplicationReviewRow,
+  AuditLogRow,
+  ClubAnalyticsPayload,
+  DiscussionCommentRow,
+  DiscussionRow,
+  ExtendedAppRole,
+  ExtendedApplicationRow,
+  ExtendedProfileRow,
+  LearningEnrollmentRow,
+  LearningProgressRow,
+  MemberSkillRow,
+  MembershipStatus,
+  MentorAssignmentRow,
+  MentorshipRequestRow,
+  MentorshipSessionRow,
+  NewsletterSubscriberRow,
+  NotificationPreferenceRow,
+  PointsLedgerRow,
+  SkillCatalogRow,
+} from "@/lib/platform-types";
 
-export type AppRole = Database["public"]["Enums"]["app_role"];
-export type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
-export type ApplicationRow = Database["public"]["Tables"]["applications"]["Row"];
+export type AppRole = ExtendedAppRole;
+export type ProfileRow = ExtendedProfileRow;
+export type ApplicationRow = ExtendedApplicationRow;
 export type ContactMessageRow = Database["public"]["Tables"]["contact_messages"]["Row"];
 export type NotificationRow = Database["public"]["Tables"]["notifications"]["Row"];
+export { highestRole };
 
 export type EarnedBadge = {
   id: string;
@@ -16,38 +41,22 @@ export type EarnedBadge = {
   code: string;
   name: string;
   description: string;
+  reason?: string | null;
 };
 
 export type AdminMember = {
-  profile: ProfileRow;
-  roles: AppRole[];
+  profile: ExtendedProfileRow;
+  roles: ExtendedAppRole[];
 };
-
-const ROLE_ORDER: Record<AppRole, number> = {
-  admin: 0,
-  core: 1,
-  team_lead: 2,
-  member: 3,
-  guest: 4,
-};
-
-export function highestRole(roles: AppRole[] | undefined): AppRole {
-  if (!roles || roles.length === 0) return "guest";
-  return [...roles].sort((a, b) => ROLE_ORDER[a] - ROLE_ORDER[b])[0] ?? "guest";
-}
 
 export function useMyProfile(userId: string | undefined) {
   return useQuery({
     queryKey: ["my-profile", userId],
     enabled: !!userId,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", userId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
+      return await dbQuery<ExtendedProfileRow | null>(
+        dbFrom("profiles").select("*").eq("id", userId!).maybeSingle(),
+      );
     },
   });
 }
@@ -55,34 +64,131 @@ export function useMyProfile(userId: string | undefined) {
 export function useUpdateProfile(userId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: ProfileInput) => {
+    mutationFn: async (input: ProfileInput & { avatar_url?: string | null }) => {
       if (!userId) throw new Error("You must be signed in.");
-      const { data, error } = await supabase
-        .from("profiles")
-        .update({
-          display_name: input.display_name,
-          year_branch: input.year_branch || null,
-          bio: input.bio || null,
-          skills: input.skills,
-          github_url: input.github_url || null,
-          portfolio_url: input.portfolio_url || null,
-          linkedin_url: input.linkedin_url || null,
-          show_name: input.show_name,
-          show_photo: input.show_photo,
-          show_links: input.show_links,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", userId)
-        .select("*")
-        .single();
-      if (error) throw error;
-      return data;
+      return await dbQuery<ExtendedProfileRow>(
+        dbFrom("profiles")
+          .update({
+            display_name: input.display_name,
+            headline: input.headline || null,
+            year_branch: input.year_branch || null,
+            department: input.department || null,
+            primary_domain_id: input.primary_domain_id || null,
+            bio: input.bio || null,
+            skills: input.skills,
+            interests: input.interests,
+            career_interests: input.career_interests,
+            learning_objectives: input.learning_objectives,
+            certifications: input.certifications,
+            competitions: input.competitions,
+            github_url: input.github_url || null,
+            portfolio_url: input.portfolio_url || null,
+            linkedin_url: input.linkedin_url || null,
+            show_name: input.show_name,
+            show_photo: input.show_photo,
+            show_links: input.show_links,
+            is_portfolio_public: input.is_portfolio_public,
+            ...(input.avatar_url !== undefined ? { avatar_url: input.avatar_url } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", userId)
+          .select("*")
+          .single(),
+      );
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["my-profile", userId] });
       qc.invalidateQueries({ queryKey: ["live-members"] });
       qc.invalidateQueries({ queryKey: ["admin-members"] });
+      qc.invalidateQueries({ queryKey: ["public-portfolio"] });
     },
+  });
+}
+
+export function useSkillCatalog() {
+  return useQuery({
+    queryKey: ["skill-catalog"],
+    queryFn: async () =>
+      await dbQuery<SkillCatalogRow[]>(
+        dbFrom("skills").select("*").order("name", { ascending: true }),
+      ),
+  });
+}
+
+export function useMySkills(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["member-skills", userId],
+    enabled: !!userId,
+    queryFn: async () =>
+      await dbQuery<MemberSkillRow[]>(
+        dbFrom("member_skills")
+          .select("*, skills(id, name, category)")
+          .eq("user_id", userId!)
+          .order("created_at", { ascending: false }),
+      ),
+  });
+}
+
+export function useUpsertMemberSkill(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      skill_id: string;
+      proficiency: MemberSkillRow["proficiency"];
+      evidence_type: Exclude<MemberSkillRow["evidence_type"], "mentor_verified">;
+      evidence_url: string;
+      evidence_notes: string;
+    }) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("member_skills").upsert(
+          {
+            user_id: userId,
+            skill_id: input.skill_id,
+            proficiency: input.proficiency,
+            evidence_type: input.evidence_type,
+            evidence_url: input.evidence_url || null,
+            evidence_notes: input.evidence_notes || null,
+          },
+          { onConflict: "user_id,skill_id" },
+        ),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["member-skills", userId] }),
+  });
+}
+
+export function useDeleteMemberSkill(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await dbQuery(dbFrom("member_skills").delete().eq("id", id));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["member-skills", userId] }),
+  });
+}
+
+export function useVerifyMemberSkill() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      memberSkillId,
+      verifierId,
+    }: {
+      memberSkillId: string;
+      verifierId: string;
+    }) => {
+      await dbQuery(
+        dbFrom("member_skills")
+          .update({
+            evidence_type: "mentor_verified",
+            verified_by: verifierId,
+            verified_at: new Date().toISOString(),
+          })
+          .eq("id", memberSkillId),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["member-skills"] }),
   });
 }
 
@@ -91,24 +197,46 @@ export function useMyBadges(userId: string | undefined) {
     queryKey: ["my-badges", userId],
     enabled: !!userId,
     queryFn: async (): Promise<EarnedBadge[]> => {
-      const { data, error } = await supabase
-        .from("user_badges")
-        .select("id, awarded_at, badges(code, name, description)")
-        .eq("user_id", userId!)
-        .order("awarded_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map((row) => {
-        const b = row.badges as { code: string; name: string; description: string } | null;
-        return {
-          id: row.id,
-          awarded_at: row.awarded_at,
-          code: b?.code ?? "badge",
-          name: b?.name ?? "Club Badge",
-          description: b?.description ?? "",
-        };
-      });
+      const data = await dbQuery<
+        Array<{
+          id: string;
+          awarded_at: string;
+          reason?: string | null;
+          badges: { code: string; name: string; description: string } | null;
+        }>
+      >(
+        dbFrom("user_badges")
+          .select("id, awarded_at, reason, badges(code, name, description)")
+          .eq("user_id", userId!)
+          .order("awarded_at", { ascending: false }),
+      );
+      return (data ?? []).map((row) => ({
+        id: row.id,
+        awarded_at: row.awarded_at,
+        reason: row.reason ?? null,
+        code: row.badges?.code ?? "badge",
+        name: row.badges?.name ?? "Club Badge",
+        description: row.badges?.description ?? "",
+      }));
     },
   });
+}
+
+export function useMyPointsLedger(userId: string | undefined) {
+  return useLiveQuery<PointsLedgerRow[]>(
+    ["my-points-ledger", userId],
+    ["points_ledger"],
+    async () => {
+      if (!userId) return [];
+      return await dbQuery<PointsLedgerRow[]>(
+        dbFrom("points_ledger")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false }),
+      );
+    },
+    !!userId,
+  );
 }
 
 export function useMyApplications(userId: string | undefined) {
@@ -116,14 +244,23 @@ export function useMyApplications(userId: string | undefined) {
     queryKey: ["my-applications", userId],
     enabled: !!userId,
     queryFn: async (): Promise<ApplicationRow[]> => {
-      const { data, error } = await supabase
-        .from("applications")
-        .select("*")
-        .eq("user_id", userId!)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
+      return await dbQuery<ApplicationRow[]>(
+        dbFrom("applications")
+          .select("*")
+          .eq("user_id", userId!)
+          .order("created_at", { ascending: false }),
+      );
     },
+  });
+}
+
+export function useWithdrawApplication(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (applicationId: string) => {
+      await dbQuery(dbFrom("applications").update({ status: "withdrawn" }).eq("id", applicationId));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["my-applications", userId] }),
   });
 }
 
@@ -170,89 +307,404 @@ export function useDeleteNotification(userId: string | undefined) {
   });
 }
 
+export function useNotificationPreferences(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["notification-prefs", userId],
+    enabled: !!userId,
+    queryFn: async () =>
+      await dbQuery<NotificationPreferenceRow | null>(
+        dbFrom("notification_preferences").select("*").eq("user_id", userId!).maybeSingle(),
+      ),
+  });
+}
+
+export function useSaveNotificationPreferences(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (prefs: Omit<NotificationPreferenceRow, "user_id" | "updated_at">) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("notification_preferences").upsert({
+          user_id: userId,
+          ...prefs,
+          updated_at: new Date().toISOString(),
+        }),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notification-prefs", userId] }),
+  });
+}
+
+export function useScopedAnnouncements(enabled: boolean) {
+  return useLiveQuery<AnnouncementRow[]>(
+    ["scoped-announcements"],
+    ["announcements"],
+    async () =>
+      await dbQuery<AnnouncementRow[]>(
+        dbFrom("announcements")
+          .select("*")
+          .eq("is_published", true)
+          .order("is_pinned", { ascending: false })
+          .order("published_at", { ascending: false }),
+      ),
+    enabled,
+  );
+}
+
+export function useCreateAnnouncement(actorId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      title: string;
+      body: string;
+      target_scope: AnnouncementRow["target_scope"];
+      target_cohort?: string;
+      is_pinned?: boolean;
+    }) => {
+      if (!actorId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("announcements").insert({
+          title: input.title,
+          body: input.body,
+          target_scope: input.target_scope,
+          target_cohort: input.target_cohort || null,
+          is_pinned: Boolean(input.is_pinned),
+          is_published: true,
+          author_id: actorId,
+        }),
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["scoped-announcements"] });
+      qc.invalidateQueries({ queryKey: ["public-announcements"] });
+    },
+  });
+}
+
+export function useDiscussions(contextType: string, enabled: boolean) {
+  return useLiveQuery<DiscussionRow[]>(
+    ["discussions", contextType],
+    ["discussions", "discussion_comments"],
+    async () => {
+      const q = dbFrom("discussions").select("*");
+      if (contextType !== "all") q.eq("context_type", contextType);
+      return await dbQuery<DiscussionRow[]>(
+        q.order("is_pinned", { ascending: false }).order("created_at", { ascending: false }),
+      );
+    },
+    enabled,
+  );
+}
+
+export function useDiscussionComments(discussionId: string | null) {
+  return useLiveQuery<DiscussionCommentRow[]>(
+    ["discussion-comments", discussionId],
+    ["discussion_comments"],
+    async () => {
+      if (!discussionId) return [];
+      return await dbQuery<DiscussionCommentRow[]>(
+        dbFrom("discussion_comments")
+          .select("*")
+          .eq("discussion_id", discussionId)
+          .order("created_at", { ascending: true }),
+      );
+    },
+    !!discussionId,
+  );
+}
+
+export function useCreateDiscussion(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      title: string;
+      body: string;
+      context_type: DiscussionRow["context_type"];
+      context_id?: string | null;
+    }) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("discussions").insert({
+          title: input.title,
+          body: input.body,
+          context_type: input.context_type,
+          context_id: input.context_id ?? null,
+          author_id: userId,
+        }),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["discussions"] }),
+  });
+}
+
+export function useAddDiscussionComment(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ discussionId, body }: { discussionId: string; body: string }) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("discussion_comments").insert({
+          discussion_id: discussionId,
+          author_id: userId,
+          body,
+        }),
+      );
+    },
+    onSuccess: (_, vars) =>
+      qc.invalidateQueries({ queryKey: ["discussion-comments", vars.discussionId] }),
+  });
+}
+
+export function useMyMentorship(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["my-mentorship", userId],
+    enabled: !!userId,
+    queryFn: async () => {
+      const [assignments, requests, sessions] = await Promise.all([
+        dbQuery<MentorAssignmentRow[]>(dbFrom("mentor_assignments").select("*"))
+          .then((all) => all.filter((a) => a.mentor_id === userId || a.mentee_id === userId))
+          .catch(() => [] as MentorAssignmentRow[]),
+        dbQuery<MentorshipRequestRow[]>(
+          dbFrom("mentorship_requests")
+            .select("*")
+            .eq("user_id", userId!)
+            .order("created_at", { ascending: false }),
+        ),
+        dbQuery<MentorshipSessionRow[]>(
+          dbFrom("mentorship_sessions").select("*").order("scheduled_at", { ascending: true }),
+        ),
+      ]);
+      return {
+        assignments: assignments ?? [],
+        requests: requests ?? [],
+        sessions: (sessions ?? []).filter((s) => s.mentor_id === userId || s.mentee_id === userId),
+      };
+    },
+  });
+}
+
+export function useRequestMentorship(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { domain_id: string; goals: string }) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("mentorship_requests").insert({
+          user_id: userId,
+          domain_id: input.domain_id || null,
+          goals: input.goals,
+        }),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["my-mentorship", userId] }),
+  });
+}
+
+export function useMyLearningState(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["my-learning-state", userId],
+    enabled: !!userId,
+    queryFn: async () => {
+      const [enrollments, progress] = await Promise.all([
+        dbQuery<LearningEnrollmentRow[]>(
+          dbFrom("learning_enrollments").select("*").eq("user_id", userId!),
+        ),
+        dbQuery<LearningProgressRow[]>(
+          dbFrom("learning_progress").select("*").eq("user_id", userId!),
+        ),
+      ]);
+      return { enrollments: enrollments ?? [], progress: progress ?? [] };
+    },
+  });
+}
+
+export function useToggleLearningModule(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      enrollmentId: string;
+      moduleId: string;
+      completed: boolean;
+      submissionUrl?: string;
+    }) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("learning_progress").upsert(
+          {
+            enrollment_id: input.enrollmentId,
+            module_id: input.moduleId,
+            user_id: userId,
+            completed: input.completed,
+            submission_url: input.submissionUrl || null,
+            completed_at: input.completed ? new Date().toISOString() : null,
+          },
+          { onConflict: "user_id,module_id" },
+        ),
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["my-learning-state", userId] });
+      qc.invalidateQueries({ queryKey: ["my-enrollments", userId] });
+    },
+  });
+}
+
+export function useMarkPathwayCompleted(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (enrollmentId: string) => {
+      await dbQuery(
+        dbFrom("learning_enrollments")
+          .update({ status: "completed", completed_at: new Date().toISOString() })
+          .eq("id", enrollmentId),
+      );
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["my-learning-state", userId] });
+      qc.invalidateQueries({ queryKey: ["public-portfolio"] });
+    },
+  });
+}
+
+// ============================================================================
+// ADMIN & STAFF HOOKS
+// ============================================================================
+
 export function useAllApplications(enabled: boolean) {
   return useQuery({
     queryKey: ["admin-applications"],
     enabled,
     queryFn: async (): Promise<ApplicationRow[]> => {
-      const { data, error } = await supabase
-        .from("applications")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
+      return await dbQuery<ApplicationRow[]>(
+        dbFrom("applications").select("*").order("created_at", { ascending: false }),
+      );
     },
   });
 }
 
-export function useReviewApplication(reviewerId: string | undefined, isAdmin: boolean) {
+export function useApplicationRubrics(applicationId: string | null) {
+  return useQuery({
+    queryKey: ["app-rubrics", applicationId],
+    enabled: !!applicationId,
+    queryFn: async () =>
+      await dbQuery<ApplicationReviewRow[]>(
+        dbFrom("application_reviews")
+          .select("*")
+          .eq("application_id", applicationId!)
+          .order("created_at", { ascending: false }),
+      ),
+  });
+}
+
+export function useSaveApplicationRubric(reviewerId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      applicationId,
+      rubric,
+    }: {
+      applicationId: string;
+      rubric: Omit<
+        ApplicationReviewRow,
+        "id" | "application_id" | "reviewer_id" | "total_score" | "created_at" | "updated_at"
+      >;
+    }) => {
+      if (!reviewerId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("application_reviews").upsert(
+          {
+            application_id: applicationId,
+            reviewer_id: reviewerId,
+            ...rubric,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "application_id,reviewer_id" },
+        ),
+      );
+    },
+    onSuccess: (_, vars) => qc.invalidateQueries({ queryKey: ["app-rubrics", vars.applicationId] }),
+  });
+}
+
+export function useReviewApplication(reviewerId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
       application,
-      review,
+      status,
+      score,
+      reviewNotes,
+      interviewAt,
+      interviewLink,
     }: {
       application: ApplicationRow;
-      review: ApplicationReviewInput;
+      status: ApplicationRow["status"];
+      score?: number | null;
+      reviewNotes?: string;
+      interviewAt?: string;
+      interviewLink?: string;
     }) => {
       if (!reviewerId) throw new Error("Missing reviewer session.");
 
-      const { error: updateErr } = await supabase
-        .from("applications")
+      if (status === "accepted") {
+        const res = await dbRpc<Array<{ member_code: string | null; promoted_member: boolean }>>(
+          "accept_application",
+          {
+            _application_id: application.id,
+            _review_notes: reviewNotes || null,
+            _domain_id: application.preferred_domain_id || null,
+            _assign_member_id: true,
+          },
+        );
+        return {
+          promotedMember: res[0]?.promoted_member ?? false,
+          memberCode: res[0]?.member_code ?? null,
+        };
+      }
+
+      const { error: updateErr } = await dbFrom("applications")
         .update({
-          status: review.status,
-          score: review.score ?? null,
-          review_notes: review.review_notes || null,
+          status,
+          score: score ?? null,
+          review_notes: reviewNotes || null,
+          interview_at: interviewAt ? new Date(interviewAt).toISOString() : null,
+          interview_link: interviewLink || null,
           reviewed_by: reviewerId,
           reviewed_at: new Date().toISOString(),
         })
         .eq("id", application.id);
-      if (updateErr) throw updateErr;
+      if (updateErr) throw new Error(updateErr.message);
 
-      let promotedMember = false;
-      if (review.status === "accepted" && application.user_id) {
-        if (isAdmin) {
-          const { error: roleErr } = await supabase
-            .from("user_roles")
-            .insert({ user_id: application.user_id, role: "member" });
-          // 23505 = already has 'member' role
-          if (!roleErr || roleErr.code === "23505") promotedMember = true;
-        }
-        await supabase.from("notifications").insert({
+      if (application.user_id) {
+        const { error: notifErr } = await supabase.from("notifications").insert({
           user_id: application.user_id,
-          title: "Welcome to Tantal Club!",
-          body: "Your application was accepted. Update your profile & skills in your Dashboard.",
+          title: `Application status: ${status.replace("_", " ")}`,
+          body:
+            status === "interview_scheduled" && interviewAt
+              ? `Your interview is scheduled. Check your Dashboard for link and timing.`
+              : reviewNotes || "Your club application has a new review status update.",
           link: "/dashboard",
         });
-      } else if (review.status === "rejected" && application.user_id) {
-        await supabase.from("notifications").insert({
-          user_id: application.user_id,
-          title: "Application update",
-          body: review.review_notes
-            ? `Your application was reviewed: ${review.review_notes}`
-            : "Your application was reviewed. Keep building and feel free to reapply next cycle.",
-          link: "/dashboard",
-        });
+        if (notifErr) throw new Error(notifErr.message);
       }
 
-      await supabase.from("audit_log").insert({
+      const { error: auditErr } = await supabase.from("audit_log").insert({
         actor_id: reviewerId,
-        action: `application_${review.status}`,
+        action: `application_${status}`,
         entity: "applications",
         entity_id: application.id,
-        details: {
-          applicant_email: application.email,
-          score: review.score ?? null,
-          promoted_member: promotedMember,
-        },
+        details: { applicant_email: application.email, score: score ?? null },
       });
+      if (auditErr) throw new Error(auditErr.message);
 
-      return { promotedMember };
+      return { promotedMember: false, memberCode: null };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-applications"] });
       qc.invalidateQueries({ queryKey: ["admin-members"] });
       qc.invalidateQueries({ queryKey: ["live-members"] });
+      qc.invalidateQueries({ queryKey: ["club-analytics"] });
+      qc.invalidateQueries({ queryKey: ["admin-audit-log"] });
     },
   });
 }
@@ -277,29 +729,33 @@ export function useContactMessages(enabled: boolean) {
   });
 }
 
-export function useAdminMembers(enabled: boolean, isAdmin: boolean) {
+export function useNewsletterSubscribers(enabled: boolean) {
   return useQuery({
-    queryKey: ["admin-members", isAdmin],
+    queryKey: ["admin-newsletter-subscribers"],
+    enabled,
+    queryFn: async () =>
+      await dbQuery<NewsletterSubscriberRow[]>(
+        dbFrom("newsletter_subscribers").select("*").order("created_at", { ascending: false }),
+      ),
+  });
+}
+
+export function useAdminMembers(enabled: boolean, canReadRoles: boolean) {
+  return useQuery({
+    queryKey: ["admin-members", canReadRoles],
     enabled,
     queryFn: async (): Promise<AdminMember[]> => {
-      const { data: profiles, error: pErr } = await supabase
-        .from("profiles")
-        .select("*")
-        .order("points", { ascending: false });
-      if (pErr) throw pErr;
+      const profiles = await dbQuery<ExtendedProfileRow[]>(
+        dbFrom("profiles").select("*").order("points", { ascending: false }),
+      );
 
-      let rolesByUser = new Map<string, AppRole[]>();
-      if (isAdmin) {
-        const { data: roles, error: rErr } = await supabase
-          .from("user_roles")
-          .select("user_id, role");
-        if (!rErr && roles) {
-          rolesByUser = roles.reduce((acc, row) => {
-            const list = acc.get(row.user_id) ?? [];
-            list.push(row.role);
-            acc.set(row.user_id, list);
-            return acc;
-          }, new Map<string, AppRole[]>());
+      const rolesByUser = new Map<string, ExtendedAppRole[]>();
+      if (canReadRoles) {
+        const { data: roles } = await supabase.from("user_roles").select("user_id, role");
+        for (const row of roles ?? []) {
+          const list = rolesByUser.get(row.user_id) ?? [];
+          list.push(row.role as ExtendedAppRole);
+          rolesByUser.set(row.user_id, list);
         }
       }
 
@@ -320,19 +776,22 @@ export function useToggleUserRole(actorId: string | undefined) {
       grant,
     }: {
       targetUserId: string;
-      role: AppRole;
+      role: ExtendedAppRole;
       grant: boolean;
     }) => {
       if (grant) {
-        const { error } = await supabase.from("user_roles").insert({ user_id: targetUserId, role });
-        if (error && error.code !== "23505") throw error;
+        const { error } = await dbFrom("user_roles").insert({
+          user_id: targetUserId,
+          role,
+          assigned_by: actorId ?? null,
+        });
+        if (error && error.code !== "23505") throw new Error(error.message);
       } else {
-        const { error } = await supabase
-          .from("user_roles")
+        const { error } = await dbFrom("user_roles")
           .delete()
           .eq("user_id", targetUserId)
           .eq("role", role);
-        if (error) throw error;
+        if (error) throw new Error(error.message);
       }
       if (actorId) {
         await supabase.from("audit_log").insert({
@@ -349,5 +808,123 @@ export function useToggleUserRole(actorId: string | undefined) {
       qc.invalidateQueries({ queryKey: ["my-roles"] });
       qc.invalidateQueries({ queryKey: ["live-members"] });
     },
+  });
+}
+
+export function useUpdateMembershipStatus(actorId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      userId,
+      previousStatus,
+      newStatus,
+      reason,
+    }: {
+      userId: string;
+      previousStatus: MembershipStatus;
+      newStatus: MembershipStatus;
+      reason: string;
+    }) => {
+      if (!actorId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("membership_records").insert({
+          user_id: userId,
+          previous_status: previousStatus,
+          new_status: newStatus,
+          changed_by: actorId,
+          reason,
+        }),
+      );
+      await supabase.from("audit_log").insert({
+        actor_id: actorId,
+        action: `membership_${newStatus}`,
+        entity: "profiles",
+        entity_id: userId,
+        details: { previousStatus, newStatus, reason },
+      });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-members"] }),
+  });
+}
+
+export function useAwardPoints() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      userId: string;
+      points: number;
+      sourceType: PointsLedgerRow["source_type"];
+      sourceId?: string | null;
+      reason: string;
+      season?: string;
+      domainId?: string | null;
+    }) => {
+      return await dbRpc<string>("award_points", {
+        _user_id: input.userId,
+        _points: input.points,
+        _source_type: input.sourceType,
+        _source_id: input.sourceId ?? null,
+        _reason: input.reason,
+        _season: input.season ?? "2026-27",
+        _domain_id: input.domainId ?? null,
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-points-ledger"] });
+      qc.invalidateQueries({ queryKey: ["admin-members"] });
+      qc.invalidateQueries({ queryKey: ["live-members"] });
+      qc.invalidateQueries({ queryKey: ["my-points-ledger"] });
+    },
+  });
+}
+
+export function useReversePointsEntry() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ledgerId, reason }: { ledgerId: string; reason: string }) => {
+      await dbRpc("reverse_points_entry", { _ledger_id: ledgerId, _reason: reason });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-points-ledger"] });
+      qc.invalidateQueries({ queryKey: ["admin-members"] });
+      qc.invalidateQueries({ queryKey: ["live-members"] });
+    },
+  });
+}
+
+export function useClubAnalytics(enabled: boolean) {
+  return useQuery({
+    queryKey: ["club-analytics"],
+    enabled,
+    queryFn: async () => await dbRpc<ClubAnalyticsPayload>("get_club_analytics"),
+  });
+}
+
+export function useAuditLog(enabled: boolean) {
+  return useQuery({
+    queryKey: ["admin-audit-log"],
+    enabled,
+    queryFn: async () =>
+      await dbQuery<AuditLogRow[]>(
+        dbFrom("audit_log").select("*").order("created_at", { ascending: false }).limit(100),
+      ),
+  });
+}
+
+export function useSavePlatformSetting(actorId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ key, value }: { key: string; value: Record<string, unknown> }) => {
+      if (!actorId) throw new Error("Sign in required.");
+      await dbQuery(
+        dbFrom("platform_settings").upsert({
+          key,
+          value,
+          updated_by: actorId,
+          updated_at: new Date().toISOString(),
+        }),
+      );
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-settings"] }),
   });
 }
