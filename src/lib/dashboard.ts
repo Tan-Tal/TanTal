@@ -9,8 +9,10 @@ import type {
   AnnouncementRow,
   ApplicationReviewRow,
   AuditLogRow,
+  AuthorBadge,
   ClubAnalyticsPayload,
   DiscussionCommentRow,
+  DiscussionLikeRow,
   DiscussionRow,
   ExtendedAppRole,
   ExtendedApplicationRow,
@@ -381,16 +383,24 @@ export function useCreateAnnouncement(actorId: string | undefined) {
   });
 }
 
-export function useDiscussions(contextType: string, enabled: boolean) {
+export function useDiscussions(contextType = "all", enabled = true) {
   return useLiveQuery<DiscussionRow[]>(
     ["discussions", contextType],
-    ["discussions", "discussion_comments"],
+    ["discussions", "discussion_comments", "discussion_likes"],
     async () => {
-      const q = dbFrom("discussions").select("*");
-      if (contextType !== "all") q.eq("context_type", contextType);
-      return await dbQuery<DiscussionRow[]>(
-        q.order("is_pinned", { ascending: false }).order("created_at", { ascending: false }),
-      );
+      try {
+        const q = dbFrom("discussions").select("*");
+        if (contextType !== "all") q.eq("context_type", contextType);
+        return await dbQuery<DiscussionRow[]>(
+          q.order("is_pinned", { ascending: false }).order("created_at", { ascending: false }),
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : "";
+        if (msg.includes("permission denied") || msg.includes("42501")) {
+          return [];
+        }
+        throw err;
+      }
     },
     enabled,
   );
@@ -402,15 +412,127 @@ export function useDiscussionComments(discussionId: string | null) {
     ["discussion_comments"],
     async () => {
       if (!discussionId) return [];
-      return await dbQuery<DiscussionCommentRow[]>(
-        dbFrom("discussion_comments")
-          .select("*")
-          .eq("discussion_id", discussionId)
-          .order("created_at", { ascending: true }),
-      );
+      try {
+        return await dbQuery<DiscussionCommentRow[]>(
+          dbFrom("discussion_comments")
+            .select("*")
+            .eq("discussion_id", discussionId)
+            .order("created_at", { ascending: true }),
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : "";
+        if (msg.includes("permission denied") || msg.includes("42501")) {
+          return [];
+        }
+        throw err;
+      }
     },
     !!discussionId,
   );
+}
+
+export function useDiscussionCommentCounts(enabled = true) {
+  return useLiveQuery<Record<string, number>>(
+    ["discussion-comment-counts"],
+    ["discussion_comments"],
+    async () => {
+      try {
+        const rows = await dbQuery<Array<{ discussion_id: string }>>(
+          dbFrom("discussion_comments").select("discussion_id"),
+        );
+        const counts: Record<string, number> = {};
+        for (const r of rows ?? []) {
+          counts[r.discussion_id] = (counts[r.discussion_id] ?? 0) + 1;
+        }
+        return counts;
+      } catch {
+        return {};
+      }
+    },
+    enabled,
+  );
+}
+
+export function useDiscussionLikes(enabled = true) {
+  return useLiveQuery<DiscussionLikeRow[]>(
+    ["discussion-likes"],
+    ["discussion_likes"],
+    async () => {
+      try {
+        return await dbQuery<DiscussionLikeRow[]>(dbFrom("discussion_likes").select("*"));
+      } catch {
+        return [];
+      }
+    },
+    enabled,
+  );
+}
+
+export function useToggleDiscussionLike(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ discussionId, liked }: { discussionId: string; liked?: boolean }) => {
+      if (!userId) throw new Error("Sign in to upvote discussions.");
+      let isCurrentlyLiked = liked;
+      if (isCurrentlyLiked === undefined) {
+        const existing = await dbQuery<DiscussionLikeRow | null>(
+          dbFrom("discussion_likes")
+            .select("*")
+            .eq("discussion_id", discussionId)
+            .eq("user_id", userId)
+            .maybeSingle(),
+        );
+        isCurrentlyLiked = Boolean(existing);
+      }
+
+      if (isCurrentlyLiked) {
+        await dbQuery(
+          dbFrom("discussion_likes")
+            .delete()
+            .eq("discussion_id", discussionId)
+            .eq("user_id", userId),
+        );
+      } else {
+        await dbQuery(
+          dbFrom("discussion_likes").insert({
+            discussion_id: discussionId,
+            user_id: userId,
+          }),
+        );
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["discussion-likes"] }),
+  });
+}
+
+export function useAuthorProfiles(authorIds: string[]) {
+  const uniqueIds = Array.from(new Set(authorIds.filter(Boolean))).sort();
+  return useQuery({
+    queryKey: ["author-profiles", uniqueIds.join(",")],
+    enabled: uniqueIds.length > 0,
+    queryFn: async (): Promise<Record<string, AuthorBadge>> => {
+      const map: Record<string, AuthorBadge> = {};
+      for (const id of uniqueIds) {
+        map[id] = {
+          id,
+          display_name: "Club Member",
+          avatar_url: null,
+          top_role: "member",
+        };
+      }
+      try {
+        const rows = await dbRpc<AuthorBadge[]>("get_author_profiles", {
+          author_ids: uniqueIds,
+        });
+        for (const r of rows ?? []) {
+          map[r.id] = r;
+        }
+      } catch {
+        // Fallback smoothly to generic "Club Member" badges when 0007 RPC is not migrated yet
+      }
+      return map;
+    },
+  });
 }
 
 export function useCreateDiscussion(userId: string | undefined) {
@@ -437,6 +559,31 @@ export function useCreateDiscussion(userId: string | undefined) {
   });
 }
 
+export function useDeleteDiscussion(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (discussionId: string) => {
+      if (!userId) throw new Error("Sign in required.");
+      await dbQuery(dbFrom("discussions").delete().eq("id", discussionId));
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["discussions"] });
+      qc.invalidateQueries({ queryKey: ["discussion-likes"] });
+      qc.invalidateQueries({ queryKey: ["discussion-comment-counts"] });
+    },
+  });
+}
+
+export function useTogglePinDiscussion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ discussionId, isPinned }: { discussionId: string; isPinned: boolean }) => {
+      await dbQuery(dbFrom("discussions").update({ is_pinned: !isPinned }).eq("id", discussionId));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["discussions"] }),
+  });
+}
+
 export function useAddDiscussionComment(userId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
@@ -450,8 +597,10 @@ export function useAddDiscussionComment(userId: string | undefined) {
         }),
       );
     },
-    onSuccess: (_, vars) =>
-      qc.invalidateQueries({ queryKey: ["discussion-comments", vars.discussionId] }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["discussion-comments", vars.discussionId] });
+      qc.invalidateQueries({ queryKey: ["discussion-comment-counts"] });
+    },
   });
 }
 

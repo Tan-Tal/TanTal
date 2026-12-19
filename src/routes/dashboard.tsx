@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { AdminTab } from "@/components/dashboard/AdminTab";
 import { CommunityTab } from "@/components/dashboard/CommunityTab";
 import { GrowthTab } from "@/components/dashboard/GrowthTab";
+import { OnboardingBanner } from "@/components/dashboard/OnboardingBanner";
 import { ProfileTab } from "@/components/dashboard/ProfileTab";
 import { EmptyState, ErrorState, GridSkeleton } from "@/components/site/States";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -206,6 +207,7 @@ function DashboardPage() {
       </section>
 
       <div className="mx-auto max-w-6xl px-4 py-10">
+        {profile && <OnboardingBanner profile={profile} userId={user.id} />}
         <Tabs defaultValue="overview" className="space-y-6">
           <TabsList className="flex flex-wrap">
             <TabsTrigger value="overview">Overview</TabsTrigger>

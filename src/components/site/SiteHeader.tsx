@@ -14,6 +14,7 @@ const nav = [
   { to: "/projects", label: "Projects" },
   { to: "/problems", label: "Problem Board" },
   { to: "/events", label: "Events" },
+  { to: "/community", label: "Community" },
   { to: "/career", label: "Career" },
   { to: "/team", label: "Leaderboard" },
   { to: "/contact", label: "Contact" },

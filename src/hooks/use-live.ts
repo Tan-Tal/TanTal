@@ -15,6 +15,7 @@ export type LiveTable =
   | "announcements"
   | "discussions"
   | "discussion_comments"
+  | "discussion_likes"
   | "posts"
   | "comments"
   | "notifications"

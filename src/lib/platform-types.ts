@@ -520,6 +520,19 @@ export type DiscussionCommentRow = {
   created_at: string;
 };
 
+export type DiscussionLikeRow = {
+  discussion_id: string;
+  user_id: string;
+  created_at: string;
+};
+
+export type AuthorBadge = {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  top_role: string;
+};
+
 export type NotificationPreferenceRow = {
   user_id: string;
   announcements: boolean;
