@@ -492,12 +492,15 @@ export function useLiveProblems(): LiveProblem[] {
   );
 }
 
+const PUBLIC_EVENT_COLUMNS =
+  "id, title, description, kind, domain_id, organizer, starts_at, ends_at, registration_deadline, location, capacity, eligibility, registration_url, resources_url, result, is_win, is_published, created_by, created_at, updated_at";
+
 export function useLiveEvents(): LiveEvent[] {
   const { data } = useLiveQuery<LiveEvent[]>(["live-events"], ["events"], async () => {
     try {
       const rows = await dbQuery<ExtendedEventRow[]>(
         dbFrom("events")
-          .select("*")
+          .select(PUBLIC_EVENT_COLUMNS)
           .eq("is_published", true)
           .order("starts_at", { ascending: true }),
       );

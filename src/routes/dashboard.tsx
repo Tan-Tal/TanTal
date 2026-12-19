@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import {
   Award,
@@ -45,10 +45,19 @@ import {
   useWithdrawApplication,
 } from "@/lib/dashboard";
 import { formatKolkataDate, formatKolkataDateTime } from "@/lib/datetime";
+import { supabase } from "@/integrations/supabase/client";
 import { useDomains, useLiveEvents, useLiveProblems } from "@/lib/live-club-data";
 import { useMyAssignedTasks, useMyEventState } from "@/lib/operations";
 
 export const Route = createFileRoute("/dashboard")({
+  beforeLoad: async () => {
+    if (typeof window !== "undefined") {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) {
+        throw redirect({ to: "/auth" });
+      }
+    }
+  },
   head: () => ({
     meta: [{ title: "Dashboard | Tantal Club" }, { name: "robots", content: "noindex" }],
   }),

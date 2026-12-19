@@ -25,6 +25,7 @@ export interface UntypedFilterBuilder extends UntypedQueryResult {
   in: (column: string, values: unknown[]) => UntypedFilterBuilder;
   is: (column: string, value: null | boolean) => UntypedFilterBuilder;
   gte: (column: string, value: unknown) => UntypedFilterBuilder;
+  lte: (column: string, value: unknown) => UntypedFilterBuilder;
   order: (column: string, options?: { ascending?: boolean }) => UntypedFilterBuilder;
   limit: (count: number) => UntypedFilterBuilder;
   maybeSingle: () => UntypedQueryResult;

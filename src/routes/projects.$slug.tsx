@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   ExternalLink,
@@ -18,8 +19,7 @@ import { GridSkeleton } from "@/components/site/States";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Progress } from "@/components/ui/progress";
 import { isDomainLeadRole, isMemberRole, useAuthUser, useMyRoles } from "@/hooks/use-auth";
 import { projects } from "@/lib/club-data";
 import { formatKolkataDate } from "@/lib/datetime";
@@ -60,6 +60,16 @@ export const Route = createFileRoute("/projects/$slug")({
     </div>
   ),
 });
+
+type KanbanBucket = "todo" | "in_progress" | "completed";
+
+function toKanbanBucket(status: ExtendedTaskRow["status"]): KanbanBucket {
+  if (status === "done" || status === "completed") return "completed";
+  if (status === "doing" || status === "in_progress" || status === "in_review") {
+    return "in_progress";
+  }
+  return "todo";
+}
 
 function ProjectDetail() {
   const { slug, initial } = Route.useLoaderData();
@@ -107,6 +117,21 @@ function ProjectDetail() {
   const isOwnerOrLead = Boolean(
     user && (p.ownerId === user.id || p.leadId === user.id || isLeadOrStaff),
   );
+  const canContribute = Boolean(
+    isOwnerOrLead || (user && workspace?.contributors.some((c) => c.user_id === user.id)),
+  );
+
+  const milestones = workspace?.milestones ?? [];
+  const completedMilestones = milestones.filter((m) => m.status === "completed").length;
+  const milestonePct =
+    milestones.length > 0 ? Math.round((completedMilestones / milestones.length) * 100) : 0;
+
+  const tasks = workspace?.tasks ?? [];
+  const columns: Array<{ key: KanbanBucket; label: string }> = [
+    { key: "todo", label: "To Do" },
+    { key: "in_progress", label: "In Progress" },
+    { key: "completed", label: "Done" },
+  ];
 
   return (
     <article className="mx-auto max-w-5xl space-y-10 px-4 py-14">
@@ -173,57 +198,78 @@ function ProjectDetail() {
         </section>
       )}
 
-      {p.id && isMember && (p.isRecruiting || p.status === "Seeking contributors") && (
-        <section className="rounded-md border border-primary/40 bg-card p-6">
-          <h2 className="font-mono text-xs uppercase text-primary">// request to join project</h2>
-          <div className="mt-4 grid gap-3 sm:grid-cols-[200px_1fr_auto]">
-            <Input
-              placeholder="Role (e.g. Backend, UI)"
-              value={desiredRole}
-              onChange={(e) => setDesiredRole(e.target.value)}
-            />
-            <Input
-              placeholder="Briefly share relevant skills or how you'd like to contribute…"
-              value={joinMsg}
-              onChange={(e) => setJoinMsg(e.target.value)}
-            />
-            <Button
-              type="button"
-              disabled={requestJoin.isPending}
-              onClick={async () => {
-                if (joinMsg.trim().length < 5) {
-                  toast.error("Write a brief intro message.");
-                  return;
-                }
-                try {
-                  await requestJoin.mutateAsync({ desired_role: desiredRole, message: joinMsg });
-                  toast.success("Join request sent to the project lead!");
-                  setJoinMsg("");
-                  setDesiredRole("");
-                } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Could not send request.");
-                }
-              }}
-            >
-              <Send className="h-4 w-4" />
-              Request Join
-            </Button>
-          </div>
-        </section>
-      )}
+      {p.id &&
+        isMember &&
+        !canContribute &&
+        (p.isRecruiting || p.status === "Seeking contributors") && (
+          <section className="rounded-md border border-primary/40 bg-card p-6">
+            <h2 className="font-mono text-xs uppercase text-primary">// request to join project</h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-[200px_1fr_auto]">
+              <Input
+                aria-label="Desired contributor role"
+                placeholder="Role (e.g. Backend, UI)"
+                value={desiredRole}
+                onChange={(e) => setDesiredRole(e.target.value)}
+              />
+              <Input
+                aria-label="Join request message"
+                placeholder="Briefly share relevant skills or how you'd like to contribute…"
+                value={joinMsg}
+                onChange={(e) => setJoinMsg(e.target.value)}
+              />
+              <Button
+                type="button"
+                disabled={requestJoin.isPending}
+                onClick={async () => {
+                  if (joinMsg.trim().length < 5) {
+                    toast.error("Write a brief intro message.");
+                    return;
+                  }
+                  try {
+                    await requestJoin.mutateAsync({ desired_role: desiredRole, message: joinMsg });
+                    toast.success("Join request sent to the project lead!");
+                    setJoinMsg("");
+                    setDesiredRole("");
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Could not send request.");
+                  }
+                }}
+              >
+                <Send className="h-4 w-4" />
+                Request Join
+              </Button>
+            </div>
+          </section>
+        )}
 
       {p.id && (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="space-y-4 rounded-md border border-border bg-card p-6">
-            <h2 className="flex items-center gap-2 font-mono text-xs uppercase text-primary">
-              <Flag className="h-4 w-4" />
-              Project Milestones
-            </h2>
-            {(workspace?.milestones.length ?? 0) === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-mono text-xs uppercase text-primary">
+                <Flag className="h-4 w-4" />
+                Project Milestones
+              </h2>
+              {milestones.length > 0 && (
+                <span className="font-mono text-xs text-muted-foreground">
+                  {completedMilestones}/{milestones.length} completed ({milestonePct}%)
+                </span>
+              )}
+            </div>
+
+            {milestones.length > 0 && (
+              <Progress
+                value={milestonePct}
+                aria-label="Milestone completion progress"
+                className="h-2"
+              />
+            )}
+
+            {milestones.length === 0 ? (
               <p className="text-sm text-muted-foreground">No milestones recorded yet.</p>
             ) : (
               <ul className="space-y-2.5">
-                {workspace?.milestones.map((m) => (
+                {milestones.map((m) => (
                   <li
                     key={m.id}
                     className="flex items-center justify-between gap-2 rounded-sm border border-border/70 bg-background/50 p-3 text-sm"
@@ -236,7 +282,7 @@ function ProjectDetail() {
                         </p>
                       )}
                     </div>
-                    {isOwnerOrLead ? (
+                    {canContribute ? (
                       <select
                         aria-label={`Status for ${m.title}`}
                         value={m.status}
@@ -262,15 +308,17 @@ function ProjectDetail() {
               </ul>
             )}
 
-            {isMember && (
+            {canContribute && (
               <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                 <Input
+                  aria-label="New milestone title"
                   placeholder="New milestone title"
                   value={msTitle}
                   onChange={(e) => setMsTitle(e.target.value)}
                   className="flex-1"
                 />
                 <Input
+                  aria-label="Milestone target date"
                   type="date"
                   value={msDue}
                   onChange={(e) => setMsDue(e.target.value)}
@@ -329,15 +377,17 @@ function ProjectDetail() {
               </ul>
             )}
 
-            {isMember && (
+            {canContribute && (
               <div className="flex flex-wrap gap-2 border-t border-border pt-3">
                 <Input
+                  aria-label="Document title"
                   placeholder="Doc / Figma / RFC title"
                   value={docTitle}
                   onChange={(e) => setDocTitle(e.target.value)}
                   className="flex-1"
                 />
                 <Input
+                  aria-label="Document URL"
                   placeholder="https://..."
                   value={docUrl}
                   onChange={(e) => setDocUrl(e.target.value)}
@@ -373,24 +423,25 @@ function ProjectDetail() {
         </div>
       )}
 
-      {p.id && isMember && (
+      {p.id && canContribute && (
         <section className="space-y-4 rounded-md border border-border bg-card p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 font-mono text-xs uppercase text-primary">
               <ListTodo className="h-4 w-4" />
-              Project Task Board ({workspace?.tasks.length ?? 0})
+              Project Kanban Board ({tasks.length})
             </h2>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Input
+              aria-label="New task title"
               placeholder="New task title"
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
               className="flex-1"
             />
             <select
-              aria-label="Priority"
+              aria-label="New task priority"
               value={taskPriority}
               onChange={(e) => setTaskPriority(e.target.value as ExtendedTaskRow["priority"])}
               className="h-9 rounded-md border border-input bg-background px-3 text-sm"
@@ -436,39 +487,99 @@ function ProjectDetail() {
             </Button>
           </div>
 
-          <div className="space-y-2.5">
-            {(workspace?.tasks ?? []).map((t) => (
-              <div
-                key={t.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-background/50 p-3.5 text-sm"
-              >
-                <div className="flex items-center gap-2">
-                  <CheckCircle2
-                    className={`h-4 w-4 ${t.status === "completed" || t.status === "done" ? "text-primary" : "text-muted-foreground"}`}
-                  />
-                  <span className="font-medium">{t.title}</span>
-                  <Badge variant="outline" className="font-mono text-[10px]">
-                    {t.priority}
-                  </Badge>
-                </div>
-                <select
-                  aria-label={`Task status for ${t.title}`}
-                  value={t.status}
-                  onChange={(e) =>
-                    updateTaskStatus.mutate({
-                      id: t.id,
-                      status: e.target.value as ExtendedTaskRow["status"],
-                    })
-                  }
-                  className="h-8 rounded-sm border border-input bg-background px-2 font-mono text-xs"
+          <div className="grid gap-4 md:grid-cols-3">
+            {columns.map((col) => {
+              const bucketTasks = tasks.filter((t) => toKanbanBucket(t.status) === col.key);
+              return (
+                <div
+                  key={col.key}
+                  className="space-y-3 rounded-md border border-border/80 bg-background/50 p-3.5"
                 >
-                  <option value="todo">To Do</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="in_review">In Review</option>
-                  <option value="completed">Completed</option>
-                </select>
-              </div>
-            ))}
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h3 className="font-mono text-xs font-bold uppercase text-primary">
+                      {col.label}
+                    </h3>
+                    <Badge variant="outline" className="font-mono text-[10px]">
+                      {bucketTasks.length}
+                    </Badge>
+                  </div>
+
+                  {bucketTasks.length === 0 ? (
+                    <p className="py-4 text-center font-mono text-[11px] text-muted-foreground">
+                      No tasks
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {bucketTasks.map((t) => (
+                        <div
+                          key={t.id}
+                          className="space-y-2.5 rounded-sm border border-border bg-card p-3 text-sm"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="flex items-center gap-1.5 font-medium">
+                              <CheckCircle2
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  col.key === "completed" ? "text-primary" : "text-muted-foreground"
+                                }`}
+                              />
+                              {t.title}
+                            </span>
+                            <Badge variant="outline" className="shrink-0 font-mono text-[10px]">
+                              {t.priority}
+                            </Badge>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {col.key !== "todo" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                aria-label={`Move ${t.title} to To Do`}
+                                className="h-7 px-2 font-mono text-[11px]"
+                                onClick={() =>
+                                  updateTaskStatus.mutate({ id: t.id, status: "todo" })
+                                }
+                              >
+                                To Do
+                              </Button>
+                            )}
+                            {col.key !== "in_progress" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                aria-label={`Move ${t.title} to In Progress`}
+                                className="h-7 px-2 font-mono text-[11px]"
+                                onClick={() =>
+                                  updateTaskStatus.mutate({ id: t.id, status: "in_progress" })
+                                }
+                              >
+                                <ArrowRight className="h-3 w-3" /> In Progress
+                              </Button>
+                            )}
+                            {col.key !== "completed" && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                aria-label={`Mark ${t.title} Done`}
+                                className="h-7 px-2 font-mono text-[11px]"
+                                onClick={() =>
+                                  updateTaskStatus.mutate({ id: t.id, status: "completed" })
+                                }
+                              >
+                                <Check className="h-3 w-3 text-primary" /> Done
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -496,6 +607,7 @@ function ProjectDetail() {
                     <Button
                       type="button"
                       size="sm"
+                      aria-label={`Approve join request from ${req.user_id}`}
                       onClick={() => decideJoin.mutate({ req, approve: true })}
                     >
                       <Check className="h-4 w-4" /> Approve
@@ -504,6 +616,7 @@ function ProjectDetail() {
                       type="button"
                       size="sm"
                       variant="outline"
+                      aria-label={`Decline join request from ${req.user_id}`}
                       onClick={() => decideJoin.mutate({ req, approve: false })}
                     >
                       <X className="h-4 w-4" /> Decline
