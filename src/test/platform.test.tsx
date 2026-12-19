@@ -4,6 +4,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
+import { PUBLIC_EVENT_COLUMNS } from "@/lib/operations";
+import { applyThemePreference } from "@/components/site/SiteHeader";
 import {
   highestRole,
   isDomainLeadRole,
@@ -258,5 +260,54 @@ describe("Database Migration Security Constraints", () => {
     expect(sql).toContain("trg_applications_guard");
     expect(sql).toContain("REVOKE UPDATE ON public.profiles FROM authenticated");
     expect(sql).toContain("trg_membership_record_sync");
+
+    const sql7 = fs.readFileSync(
+      path.resolve(process.cwd(), "drizzle/migrations/0007_security_hardening_rls.sql"),
+      "utf-8",
+    );
+    expect(sql7).toContain("REVOKE SELECT ON public.events FROM anon, authenticated");
+    expect(sql7).toContain(
+      "REVOKE INSERT, DELETE ON public.event_registrations FROM authenticated",
+    );
+    expect(sql7).toContain("membership_status");
+    expect(PUBLIC_EVENT_COLUMNS).not.toContain("checkin_code");
+
+    const sql8 = fs.readFileSync(
+      path.resolve(process.cwd(), "drizzle/migrations/0008_workflow_integrity_rpcs.sql"),
+      "utf-8",
+    );
+    expect(sql8).toContain("submit_problem_solution");
+    expect(sql8).toContain("decide_project_join_request");
+    expect(sql8).toContain("join_team");
+  });
+});
+
+describe("UI & Accessibility Guards", () => {
+  it("toggles dark/light classes cleanly and keeps skip-to-content / mobile nav attributes", () => {
+    if (typeof document !== "undefined") {
+      applyThemePreference("light");
+      expect(document.documentElement.classList.contains("dark")).toBe(false);
+      expect(document.documentElement.classList.contains("light")).toBe(true);
+      applyThemePreference("dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+    }
+
+    const rootSrc = fs.readFileSync(path.resolve(process.cwd(), "src/routes/__root.tsx"), "utf-8");
+    expect(rootSrc).toContain('href="#main-content"');
+    expect(rootSrc).toContain('id="main-content"');
+
+    const headerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/components/site/SiteHeader.tsx"),
+      "utf-8",
+    );
+    expect(headerSrc).toContain('aria-controls="mobile-nav-menu"');
+    expect(headerSrc).toContain('id="mobile-nav-menu"');
+
+    const dashSrc = fs.readFileSync(
+      path.resolve(process.cwd(), "src/routes/dashboard.tsx"),
+      "utf-8",
+    );
+    expect(dashSrc).toContain('if (typeof window !== "undefined")');
+    expect(dashSrc).toContain("beforeLoad");
   });
 });

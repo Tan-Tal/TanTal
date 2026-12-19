@@ -1,28 +1,33 @@
 import "@tanstack/react-start/server-only";
 import { getRequest } from "@tanstack/react-start/server";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
+import type { UntypedTableQuery } from "@/lib/db";
+import { createRateLimiter, extractClientIp, sanitizeEmailHeader } from "@/lib/security";
 export { buildCsv, sanitizeCsvCell } from "@/lib/csv";
 
-type RateBucket = { count: number; resetAt: number };
-const rateBuckets = new Map<string, RateBucket>();
+type AdminClient = NonNullable<Awaited<ReturnType<typeof getOptionalSupabaseAdmin>>>;
+
+function adminFrom(admin: AdminClient, table: string): UntypedTableQuery {
+  return (admin as unknown as { from: (t: string) => UntypedTableQuery }).from(table);
+}
+
+const serverRateLimiter = createRateLimiter({ maxEntries: 2000 });
+
+function tryGetRequest(): Request | undefined {
+  try {
+    return getRequest() ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export function getClientIp(): string {
-  const req = getRequest();
-  const forwarded = req?.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return req?.headers.get("x-real-ip") ?? "local";
+  const req = tryGetRequest();
+  return extractClientIp(req?.headers);
 }
 
 export function checkRateLimit(key: string, maxRequests = 10, windowMs = 60_000): boolean {
-  const now = Date.now();
-  const bucket = rateBuckets.get(key);
-  if (!bucket || now >= bucket.resetAt) {
-    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (bucket.count >= maxRequests) return false;
-  bucket.count += 1;
-  return true;
+  return serverRateLimiter.check(key, maxRequests, windowMs);
 }
 
 export async function getOptionalSupabaseAdmin() {
@@ -40,7 +45,12 @@ export async function sendTransactionalEmail(input: {
   text: string;
 }): Promise<{ sent: boolean; configured: boolean; error?: string }> {
   const apiKey = process.env["RESEND_API_KEY"];
-  const from = process.env["EMAIL_FROM"] || "Tantal Club <noreply@tantal.club>";
+  const from = sanitizeEmailHeader(
+    process.env["EMAIL_FROM"] || "Tantal Club <noreply@tantal.club>",
+  );
+  const to = sanitizeEmailHeader(input.to);
+  const subject = sanitizeEmailHeader(input.subject);
+
   if (!apiKey) {
     return { sent: false, configured: false };
   }
@@ -54,8 +64,8 @@ export async function sendTransactionalEmail(input: {
       },
       body: JSON.stringify({
         from,
-        to: [input.to],
-        subject: input.subject,
+        to: [to],
+        subject,
         html: input.html,
         text: input.text,
       }),
@@ -74,40 +84,98 @@ export async function sendTransactionalEmail(input: {
   }
 }
 
-export async function runScheduledRemindersJob() {
-  const req = getRequest();
-  authenticateCronRequest(req ?? undefined);
+export async function dispatchEventReminders(admin: AdminClient, now = new Date()) {
+  const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+  const { data: eventsData, error: eventsErr } = await adminFrom(admin, "events")
+    .select("id, title, starts_at, location")
+    .eq("is_published", true)
+    .gte("starts_at", now.toISOString())
+    .lte("starts_at", next24h.toISOString());
+
+  if (eventsErr) {
+    throw new Error(eventsErr.message);
+  }
+
+  const events = (eventsData ?? []) as Array<{
+    id: string;
+    title: string;
+    starts_at: string;
+    location: string | null;
+  }>;
+
+  const { data: recentNotifs } = await admin
+    .from("notifications")
+    .select("user_id, title")
+    .eq("link", "/events")
+    .gte("created_at", since24h.toISOString());
+
+  const sentKeys = new Set((recentNotifs ?? []).map((n) => `${n.user_id}::${n.title}`));
+
+  let remindersSent = 0;
+  for (const ev of events) {
+    const { data: regsData } = await adminFrom(admin, "event_registrations")
+      .select("user_id")
+      .eq("event_id", ev.id)
+      .eq("status", "registered");
+
+    const regs = (regsData ?? []) as Array<{ user_id: string }>;
+    const title = `Reminder: ${ev.title} starts within 24h`;
+    const body = `Location: ${ev.location ?? "TBA"}`;
+
+    for (const reg of regs) {
+      const dedupKey = `${reg.user_id}::${title}`;
+      if (sentKeys.has(dedupKey)) continue;
+
+      const { error: insertErr } = await admin.from("notifications").insert({
+        user_id: reg.user_id,
+        title,
+        body,
+        link: "/events",
+      });
+      if (!insertErr) {
+        sentKeys.add(dedupKey);
+        remindersSent += 1;
+      }
+    }
+  }
+
+  return { ok: true, remindersSent };
+}
+
+export async function runScheduledRemindersJob(requestArg?: Request) {
+  const req = requestArg ?? tryGetRequest();
+  if (!req) {
+    throw new Error("Unauthorized: HTTP request context is required.");
+  }
+
+  const authResponse = await authenticateCronRequest(req);
+  if (authResponse) {
+    const body = await authResponse.text().catch(() => "Unauthorized");
+    throw new Error(`Cron authentication failed (${authResponse.status}): ${body}`);
+  }
+
   const admin = await getOptionalSupabaseAdmin();
   if (!admin) {
     return { ok: true, remindersSent: 0, note: "SUPABASE_SERVICE_ROLE_KEY not configured" };
   }
 
-  const now = new Date();
-  const next24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  return await dispatchEventReminders(admin);
+}
 
-  const { data: events } = await admin
-    .from("events")
-    .select("id, title, starts_at, location")
-    .gte("starts_at", now.toISOString())
-    .lte("starts_at", next24h.toISOString());
-
-  let remindersSent = 0;
-  for (const ev of events ?? []) {
-    const { data: regs } = await admin
-      .from("event_registrations")
-      .select("user_id")
-      .eq("event_id", ev.id);
-
-    for (const reg of regs ?? []) {
-      await admin.from("notifications").insert({
-        user_id: reg.user_id,
-        title: `Reminder: ${ev.title} starts within 24h`,
-        body: `Location: ${ev.location ?? "TBA"}`,
-        link: "/events",
-      });
-      remindersSent += 1;
-    }
-  }
-
-  return { ok: true, remindersSent };
+export function getPlatformHealth() {
+  return {
+    ok: true,
+    services: {
+      supabaseConfigured: Boolean(
+        (process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"]) &&
+        (process.env["SUPABASE_PUBLISHABLE_KEY"] || process.env["VITE_SUPABASE_PUBLISHABLE_KEY"]),
+      ),
+      serviceRoleConfigured: Boolean(process.env["SUPABASE_SERVICE_ROLE_KEY"]),
+      emailConfigured: Boolean(process.env["RESEND_API_KEY"]),
+      cronConfigured: Boolean(process.env["LOVABLE_CRON_SECRET"]),
+    },
+    timestamp: new Date().toISOString(),
+  };
 }

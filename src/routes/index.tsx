@@ -1,6 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Calendar, Compass, GraduationCap, Megaphone, Trophy } from "lucide-react";
+import {
+  ArrowRight,
+  Calendar,
+  Compass,
+  GraduationCap,
+  Megaphone,
+  Timer,
+  Trophy,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatKolkataDateTime } from "@/lib/datetime";
@@ -53,6 +61,16 @@ function Counter({ to }: { to: number }) {
   return <>{n}</>;
 }
 
+function formatCountdown(targetIso: string, nowMs: number) {
+  const diff = new Date(targetIso).getTime() - nowMs;
+  if (Number.isNaN(diff) || diff <= 0) return "Starting soon";
+  const totalMinutes = Math.floor(diff / 60_000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  return `${days}d ${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`;
+}
+
 function Home() {
   const { data: settings } = usePlatformSettings();
   const { data: liveStats } = usePublicStats();
@@ -61,9 +79,16 @@ function Home() {
   const { data: announcements = [] } = usePublicAnnouncements();
   const { data: domains = [] } = useDomains();
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
   const hero = settings?.hero;
   const featured = liveProjects.slice(0, 3);
   const upcoming = liveEvents.filter((e) => e.upcoming).slice(0, 4);
+  const nextEvent = upcoming[0];
 
   const statCards = [
     { label: "Active members", value: liveStats?.active_members ?? 0 },
@@ -74,6 +99,29 @@ function Home() {
 
   return (
     <>
+      {nextEvent && (
+        <div className="border-b border-primary/30 bg-primary/10">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 font-mono font-bold uppercase text-primary">
+                <Timer className="h-3.5 w-3.5" />
+                Next Event: {formatCountdown(nextEvent.date, nowMs)}
+              </span>
+              <span className="font-semibold text-foreground">{nextEvent.title}</span>
+              <span className="font-mono text-muted-foreground">
+                · {formatKolkataDateTime(nextEvent.date)}
+              </span>
+            </div>
+            <Link
+              to="/events"
+              className="font-mono text-xs font-semibold text-primary hover:underline"
+            >
+              RSVP &amp; Details →
+            </Link>
+          </div>
+        </div>
+      )}
+
       <section className="grid-bg relative overflow-hidden border-b border-border">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:py-28">
           <p className="font-mono text-xs text-muted-foreground">

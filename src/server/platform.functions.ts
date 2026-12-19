@@ -3,6 +3,12 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { supabase } from "@/integrations/supabase/client";
 import { contactSchema, newsletterSchema } from "@/lib/forms";
+import { escapeHtml, formatTextAsSafeHtml, sanitizeEmailHeader } from "@/lib/security";
+
+export const getPlatformHealthServer = createServerFn({ method: "GET" }).handler(async () => {
+  const { getPlatformHealth } = await import("@/server/platform.server");
+  return getPlatformHealth();
+});
 
 export const submitContactServer = createServerFn({ method: "POST" })
   .validator((raw: unknown) => contactSchema.extend({ website: z.string().optional() }).parse(raw))
@@ -29,11 +35,13 @@ export const submitContactServer = createServerFn({ method: "POST" })
     const adminEmail = process.env["CONTACT_NOTIFY_EMAIL"];
     let emailSent = false;
     if (adminEmail) {
+      const safeName = sanitizeEmailHeader(data.name);
+      const safeEmail = sanitizeEmailHeader(data.email);
       const mail = await sendTransactionalEmail({
         to: adminEmail,
-        subject: `[Tantal Club] New contact message from ${data.name}`,
-        text: `From: ${data.name} (${data.email})\n\n${data.message}`,
-        html: `<p><strong>From:</strong> ${data.name} (${data.email})</p><p>${data.message}</p>`,
+        subject: `[Tantal Club] New contact message from ${safeName}`,
+        text: `From: ${safeName} (${safeEmail})\n\n${data.message}`,
+        html: `<p><strong>From:</strong> ${escapeHtml(safeName)} (${escapeHtml(safeEmail)})</p><p>${formatTextAsSafeHtml(data.message)}</p>`,
       });
       emailSent = mail.sent;
     }
@@ -62,19 +70,18 @@ export const subscribeNewsletterServer = createServerFn({ method: "POST" })
       _consent: data.agreed,
     });
 
-    const fullName = [data.firstName, data.lastName].filter(Boolean).join(" ");
-    await supabase.from("contact_messages").insert({
-      name: fullName,
-      email: data.email,
-      message: "Club updates signup from website footer",
-    });
-
     return { ok: true };
   });
 
 export const unsubscribeNewsletterServer = createServerFn({ method: "POST" })
   .validator((raw: unknown) => z.object({ token: z.string().uuid() }).parse(raw))
   .handler(async ({ data }) => {
+    const { checkRateLimit, getClientIp } = await import("@/server/platform.server");
+    const ip = getClientIp();
+    if (!checkRateLimit(`unsub:${ip}`, 10, 60_000)) {
+      throw new Error("Too many unsubscribe requests. Please try again shortly.");
+    }
+
     const { dbRpc } = await import("@/lib/db");
     const unsubscribed = await dbRpc<boolean>("unsubscribe_newsletter", { _token: data.token });
     return { unsubscribed };
@@ -133,10 +140,10 @@ export const notifyUserDecisionServer = createServerFn({ method: "POST" })
 
     const { sendTransactionalEmail } = await import("@/server/platform.server");
     return await sendTransactionalEmail({
-      to: data.toEmail,
-      subject: data.subject,
+      to: sanitizeEmailHeader(data.toEmail),
+      subject: sanitizeEmailHeader(data.subject),
       text: data.message,
-      html: `<div style="font-family:sans-serif;line-height:1.5">${data.message.replace(/\n/g, "<br/>")}</div>`,
+      html: `<div style="font-family:sans-serif;line-height:1.5">${formatTextAsSafeHtml(data.message)}</div>`,
     });
   });
 

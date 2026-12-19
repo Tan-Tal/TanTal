@@ -6,6 +6,7 @@ import type {
   AttendanceRow,
   EventFeedbackRow,
   EventRegistrationRow,
+  ExtendedEventRow,
   ExtendedProblemRow,
   ExtendedProjectRow,
   ExtendedSubmissionRow,
@@ -17,6 +18,9 @@ import type {
   TeamMemberRow,
   TeamRow,
 } from "@/lib/platform-types";
+
+export const PUBLIC_EVENT_COLUMNS =
+  "id, title, description, kind, domain_id, organizer, starts_at, ends_at, registration_deadline, location, capacity, eligibility, registration_url, resources_url, result, is_win, is_published, created_by, created_at, updated_at";
 
 // ============================================================================
 // PROJECTS WORKSPACE
@@ -33,9 +37,10 @@ export function useProjectWorkspace(projectId: string | undefined) {
           tasks: [] as ExtendedTaskRow[],
           docs: [] as ProjectDocumentRow[],
           joinRequests: [] as ProjectJoinRequestRow[],
+          contributors: [] as Array<{ user_id: string; role: string | null }>,
         };
       }
-      const [milestones, tasks, docs, joinRequests] = await Promise.all([
+      const [milestones, tasks, docs, joinRequests, contributorsRes] = await Promise.all([
         dbQuery<MilestoneRow[]>(
           dbFrom("milestones")
             .select("*")
@@ -60,8 +65,18 @@ export function useProjectWorkspace(projectId: string | undefined) {
             .eq("project_id", projectId)
             .order("created_at", { ascending: false }),
         ).catch(() => []),
+        supabase.from("project_contributors").select("user_id, role").eq("project_id", projectId),
       ]);
-      return { milestones, tasks, docs, joinRequests };
+      return {
+        milestones,
+        tasks,
+        docs,
+        joinRequests,
+        contributors: (contributorsRes.data ?? []) as Array<{
+          user_id: string;
+          role: string | null;
+        }>,
+      };
     },
     !!projectId,
   );
@@ -156,26 +171,10 @@ export function useDecideJoinRequest(
   return useMutation({
     mutationFn: async ({ req, approve }: { req: ProjectJoinRequestRow; approve: boolean }) => {
       if (!reviewerId) throw new Error("Sign in required.");
-      await dbQuery(
-        dbFrom("project_join_requests")
-          .update({
-            status: approve ? "approved" : "declined",
-            reviewed_by: reviewerId,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", req.id),
-      );
-      if (approve) {
-        await supabase
-          .from("project_contributors")
-          .insert({ project_id: req.project_id, user_id: req.user_id, role: req.desired_role });
-        await supabase.from("notifications").insert({
-          user_id: req.user_id,
-          title: "Project join request approved!",
-          body: "You now have contributor access to this project workspace.",
-          link: "/projects",
-        });
-      }
+      await dbRpc("decide_project_join_request", {
+        _request_id: req.id,
+        _approve: approve,
+      });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["project-workspace", projectId] });
@@ -323,6 +322,7 @@ export function useProblemActions(userId: string | undefined) {
     qc.invalidateQueries({ queryKey: ["live-problems"] });
     qc.invalidateQueries({ queryKey: ["problem-activity"] });
     qc.invalidateQueries({ queryKey: ["admin-submissions"] });
+    qc.invalidateQueries({ queryKey: ["admin-operations-lists"] });
   };
 
   const claimProblem = useMutation({
@@ -351,20 +351,12 @@ export function useProblemActions(userId: string | undefined) {
       deliverableUrl?: string;
     }) => {
       if (!userId) throw new Error("Sign in required.");
-      await dbQuery(
-        dbFrom("submissions").insert({
-          problem_id: input.problemId,
-          user_id: userId,
-          claim_id: input.claimId ?? null,
-          content: input.content,
-          repo_url: input.repoUrl || null,
-          deliverable_url: input.deliverableUrl || null,
-          status: "pending",
-        }),
-      );
-      if (input.claimId) {
-        await dbFrom("problem_claims").update({ status: "submitted" }).eq("id", input.claimId);
-      }
+      return await dbRpc<string>("submit_problem_solution", {
+        _problem_id: input.problemId,
+        _content: input.content,
+        _repo_url: input.repoUrl || null,
+        _deliverable_url: input.deliverableUrl || null,
+      });
     },
     onSuccess: inv,
   });
@@ -505,7 +497,7 @@ export function useTeamActions(userId: string | undefined) {
   const joinTeam = useMutation({
     mutationFn: async (teamId: string) => {
       if (!userId) throw new Error("Sign in required.");
-      await dbQuery(dbFrom("team_members").insert({ team_id: teamId, user_id: userId }));
+      await dbRpc("join_team", { _team_id: teamId, _slot_role: null });
     },
     onSuccess: inv,
   });
@@ -540,8 +532,8 @@ export function useAdminOperationsLists(enabled: boolean) {
         dbQuery<ExtendedSubmissionRow[]>(
           dbFrom("submissions").select("*").order("created_at", { ascending: false }),
         ).catch(() => []),
-        dbQuery<EventRowAlias[]>(
-          dbFrom("events").select("*").order("starts_at", { ascending: false }),
+        dbQuery<ExtendedEventRow[]>(
+          dbFrom("events").select(PUBLIC_EVENT_COLUMNS).order("starts_at", { ascending: false }),
         ).catch(() => []),
         dbQuery<Array<Record<string, unknown>>>(
           dbFrom("opportunities").select("*").order("created_at", { ascending: false }),
@@ -551,5 +543,3 @@ export function useAdminOperationsLists(enabled: boolean) {
     },
   });
 }
-
-type EventRowAlias = import("@/lib/platform-types").ExtendedEventRow;

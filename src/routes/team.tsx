@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ExternalLink, ShieldCheck } from "lucide-react";
+import { Crown, ExternalLink, Medal, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/site/SiteHeader";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -47,6 +47,8 @@ function Team() {
     })
     .sort((a, b) => b.points - a.points);
 
+  const podium = ranked.slice(0, 3);
+
   return (
     <>
       <PageHeader
@@ -54,7 +56,7 @@ function Team() {
         title="Builder rankings"
         intro="Points come from verified problem solutions, shipped projects, mentorship, and competition results tracked in an auditable ledger."
       />
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-12">
+      <div className="mx-auto max-w-5xl space-y-8 px-4 py-12">
         {usingFallback && (
           <div className="rounded-md border border-border bg-card/70 px-4 py-3 font-mono text-xs text-muted-foreground">
             Showcase mode: no public members listed in the live directory yet. Signed-in members who
@@ -100,6 +102,78 @@ function Team() {
             </div>
           )}
         </div>
+
+        {podium.length > 0 && (
+          <section aria-label="Top builders podium" className="grid gap-4 md:grid-cols-3">
+            {podium.map((m, idx) => (
+              <div
+                key={`podium-${m.userId ?? m.name}-${idx}`}
+                className={`relative rounded-md border bg-card p-6 ${
+                  idx === 0
+                    ? "border-primary/70 glow"
+                    : idx === 1
+                      ? "border-accent/50"
+                      : "border-border"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1 font-mono text-xs font-bold uppercase ${
+                      idx === 0 ? "text-primary" : "text-muted-foreground"
+                    }`}
+                  >
+                    {idx === 0 ? (
+                      <Crown className="h-4 w-4 text-primary" />
+                    ) : (
+                      <Medal className="h-4 w-4 text-accent" />
+                    )}
+                    Rank #{idx + 1}
+                  </span>
+                  <span className="font-mono text-lg font-bold text-primary">{m.points} pts</span>
+                </div>
+
+                <div className="mt-4 flex items-center gap-3">
+                  <Avatar className="h-12 w-12 border border-border">
+                    {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt={m.name} />}
+                    <AvatarFallback className="font-mono text-xs">
+                      {m.name
+                        .split(" ")
+                        .map((p) => p[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <p className="truncate text-lg font-bold">{m.name}</p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      {m.role.replace("_", " ")}
+                      {m.domainName ? ` · ${m.domainName}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                {m.skills.length > 0 && (
+                  <p className="mt-3 truncate font-mono text-xs text-muted-foreground">
+                    {m.skills.slice(0, 4).join(" · ")}
+                  </p>
+                )}
+
+                {m.userId && (
+                  <div className="mt-4">
+                    <Link
+                      to="/portfolio/$id"
+                      params={{ id: m.memberCode ?? m.userId }}
+                      className="font-mono text-xs text-accent hover:underline"
+                    >
+                      View Portfolio →
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+        )}
 
         <ol className="divide-y divide-border rounded-md border border-border bg-card">
           {ranked.map((m, i) => (

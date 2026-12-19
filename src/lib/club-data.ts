@@ -252,5 +252,9 @@ export const socialLinks: SocialLink[] = [
   { id: "github", label: "GitHub", href: "https://github.com/Tan-Tal" },
   { id: "linkedin", label: "LinkedIn", href: "https://www.linkedin.com/in/tantal-club-b2836b454/" },
   { id: "x", label: "X", href: "https://x.com/TanTal" },
-  { id: "discord", label: "Discord", href: "https://discord.com/channels/1578489440966287443/1578489625037504522" },
+  {
+    id: "discord",
+    label: "Discord",
+    href: "https://discord.com/channels/1578489440966287443/1578489625037504522",
+  },
 ];
