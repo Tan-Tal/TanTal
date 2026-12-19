@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { AlertCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { GoogleButton } from "@/components/site/GoogleButton";
@@ -10,6 +11,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuthUser } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import { extractOAuthError, sanitizeNextPath } from "@/lib/auth-redirect";
+import { dbRpc } from "@/lib/db";
 import { signUpSchema } from "@/lib/forms";
 
 export const Route = createFileRoute("/auth")({
@@ -26,13 +29,68 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+function claimApplicationsSafely() {
+  try {
+    void dbRpc<number>("claim_my_applications").catch(() => {
+      // Safe non-blocking link; never blocks sign-in navigation if RPC is absent
+    });
+  } catch {
+    // Ignore synchronous failures cleanly
+  }
+}
+
 function AuthPage() {
   const navigate = useNavigate();
   const { user, ready } = useAuthUser();
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [oauthError, setOauthError] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [privacy, setPrivacy] = useState({ show_name: true, show_photo: false, show_links: false });
+
+  const handledOAuthErrorRef = useRef(false);
+  const redirectedRef = useRef(false);
+
+  const nextPath = useMemo(() => {
+    if (typeof window === "undefined") return "/dashboard";
+    const nextParam = new URLSearchParams(window.location.search).get("next");
+    return sanitizeNextPath(nextParam, "/dashboard");
+  }, []);
+
+  const navigateToTarget = useCallback(
+    (target: string) => {
+      if (target === "/dashboard") {
+        navigate({ to: "/dashboard", replace: true });
+      } else {
+        navigate({ href: target, replace: true });
+      }
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || handledOAuthErrorRef.current) return;
+    handledOAuthErrorRef.current = true;
+
+    const { message, cleanedPath } = extractOAuthError(
+      window.location.search,
+      window.location.hash,
+    );
+    if (message) {
+      setOauthError(message);
+      toast.error(message);
+      if (cleanedPath !== null) {
+        window.history.replaceState(null, "", `${window.location.pathname}${cleanedPath}`);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !user || redirectedRef.current) return;
+    redirectedRef.current = true;
+    claimApplicationsSafely();
+    navigateToTarget(nextPath);
+  }, [ready, user, nextPath, navigateToTarget]);
 
   async function signOut() {
     setBusy(true);
@@ -42,20 +100,18 @@ function AuthPage() {
       toast.error(error.message || "Could not sign out right now.");
       return;
     }
+    redirectedRef.current = false;
     toast.success("Signed out.");
   }
 
   if (ready && user) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
-        <h1 className="text-3xl font-bold">You&apos;re signed in</h1>
+        <h1 className="text-3xl font-bold">Redirecting to dashboard…</h1>
         <p className="mt-3 font-mono text-sm text-muted-foreground">{user.email}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button asChild className="glow">
             <Link to="/dashboard">Open Dashboard</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link to="/">Go home</Link>
           </Button>
           <Button variant="ghost" onClick={signOut} disabled={busy}>
             Sign out
@@ -67,6 +123,7 @@ function AuthPage() {
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
+    setOauthError(null);
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({
       email: form.email.trim(),
@@ -81,11 +138,14 @@ function AuthPage() {
       );
       return;
     }
-    navigate({ to: "/dashboard" });
+    redirectedRef.current = true;
+    claimApplicationsSafely();
+    navigateToTarget(nextPath);
   }
 
   async function signUp(e: React.FormEvent) {
     e.preventDefault();
+    setOauthError(null);
     const r = signUpSchema.safeParse(form);
     if (!r.success) {
       toast.error(r.error.issues[0]?.message ?? "Check the form");
@@ -96,7 +156,7 @@ function AuthPage() {
       email: r.data.email,
       password: r.data.password,
       options: {
-        emailRedirectTo: `${window.location.origin}/dashboard`,
+        emailRedirectTo: `${window.location.origin}${nextPath}`,
         data: { display_name: r.data.name, ...privacy },
       },
     });
@@ -149,17 +209,26 @@ function AuthPage() {
         <p className="mt-1 font-mono text-xs text-muted-foreground">
           Sign in to access your Dashboard, teams, learning paths, and applications.
         </p>
-        <div className="mt-6">
-          <GoogleButton />
-        </div>
-        <p className="my-4 text-center font-mono text-xs text-muted-foreground">or with email</p>
-        <Tabs defaultValue="signin">
+
+        {oauthError && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-xs text-destructive"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{oauthError}</span>
+          </div>
+        )}
+
+        <Tabs defaultValue="signin" className="mt-6">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="signin">Sign in</TabsTrigger>
             <TabsTrigger value="signup">Create account</TabsTrigger>
           </TabsList>
-          <TabsContent value="signin">
-            <form onSubmit={signIn} className="space-y-4 pt-4">
+          <TabsContent value="signin" className="space-y-4 pt-4">
+            <GoogleButton redirectPath={nextPath} />
+            <p className="text-center font-mono text-xs text-muted-foreground">or with email</p>
+            <form onSubmit={signIn} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="si-email">Email</Label>
                 <Input
@@ -195,8 +264,10 @@ function AuthPage() {
               </button>
             </form>
           </TabsContent>
-          <TabsContent value="signup">
-            <form onSubmit={signUp} className="space-y-4 pt-4">
+          <TabsContent value="signup" className="space-y-4 pt-4">
+            <GoogleButton redirectPath={nextPath} />
+            <p className="text-center font-mono text-xs text-muted-foreground">or with email</p>
+            <form onSubmit={signUp} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="su-name">Name</Label>
                 <Input
